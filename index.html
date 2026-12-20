@@ -60,6 +60,8 @@ body:not(.edit) .textov.empty{display:none}
 #camMsg{position:absolute;inset:0;z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:center;
   gap:16px;padding:24px;text-align:center;background:#111;font-size:15px;line-height:1.6}
 #watchPass{width:min(280px,80vw);font:inherit;font-size:17px;text-align:center;padding:12px;border-radius:12px;border:1px solid #4a4e5c;background:#2b2e38;color:#fff;-webkit-user-select:text;user-select:text}
+#watchHelp{margin-top:18px;font-size:13px;line-height:1.6;color:#aab;max-width:300px;text-align:center}
+#camMsg #watchRepass{display:block;margin:10px auto 0;background:none;border:1px solid #556;color:#dde;font-size:14px;font-weight:400;padding:8px 16px}
 #camMsg button{font:inherit;font-size:17px;font-weight:700;padding:12px 22px;border:none;border-radius:12px;background:var(--accent);color:#001018}
 
 /* ===== 操作ボタン・パネル ===== */
@@ -306,6 +308,7 @@ p[data-guide],li[data-guide]{position:relative;padding-right:30px}
     <div id="camMsgText">カメラを準備しています…</div>
     <input type="text" id="watchPass" class="hidden" maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="パスワード" aria-label="パスワード">
     <button id="camStartBtn" type="button">カメラを開始</button>
+    <div id="watchHelp" class="hidden">配信中なのにこのままなら、配信者の「視聴用のリンク」と同じリンクか確かめてください<button id="watchRepass" type="button">パスワードを入れ直す</button></div>
     <div id="schedBox" class="hidden"><div class="sh">配信予定</div><ul id="schedList"></ul></div>
   </div>
 </div>
@@ -1103,6 +1106,7 @@ $('#textAdd').addEventListener('click', () => {
 let stream = null, camBusy = false;
 function camMsg(text, showBtn = true) {
   $('#camMsgText').textContent = text;
+  $('#watchHelp').classList.add('hidden');
   $('#camStartBtn').classList.toggle('hidden', !showBtn);
   $('#camMsg').classList.remove('hidden');
 }
@@ -1464,14 +1468,26 @@ $('#micRetry').addEventListener('click', micRetry);
 function livePeer(tries) {
   const peer = new Peer(liveId(), PEER_OPTS);
   live.peer = peer;
-  peer.on('open', () => { if (live.peer === peer) liveUI('on'); });
-  peer.on('connection', conn => liveAccept(conn));
+  let wasOpen = false;
+  peer.on('open', () => { wasOpen = true; if (live.peer === peer) liveUI('on'); });
+  peer.on('connection', conn => {
+    if (conn.metadata && conn.metadata.probe) {          // 自分の名前が載っているかの確かめ（liveSelfCheck）
+      if (liveProbing && conn.peer === liveProbing.id) liveProbing.fin('ok');
+      setTimeout(() => { try { conn.close(); } catch (_) {} }, 0);
+      return;
+    }
+    liveAccept(conn);
+  });
   peer.on('disconnected', () => {                     // 待ち合わせサーバーとの接続だけが切れた（視聴中の映像は続く）
     if (live.peer === peer && !peer.destroyed) setTimeout(() => { if (live.peer === peer && peer.disconnected) peer.reconnect(); }, 2000);
   });
   peer.on('error', e => {
     if (live.peer !== peer) return;
-    if (e.type === 'unavailable-id' && tries < 10) {   // 同じリンクの名前がサーバーに残っている：ほかで配信中か、前回の配信の残りか
+    if (e.type === 'unavailable-id' && wasOpen) {      // つなぎ直しで、前の接続の名前がまだ残っていた。今の視聴者はそのままにして、少し待ってやり直す（見張りがつなぎ直す）
+      liveUI(live.state, '待ち合わせサーバーにつなぎ直しています…');
+      return;
+    }
+    if (e.type === 'unavailable-id' && tries < 25) {   // 同じリンクの名前がサーバーに残っている：ほかで配信中か、前回の配信の残りか
       peer.destroy(); live.peer = null;
       const retry = () => {
         if (live.state === 'off' || live.peer) return;
@@ -1589,9 +1605,52 @@ $('#liveNewId').addEventListener('click', () => {
   writeJSON(LKEY, { id: newLiveId() }); toast('新しいリンクにしました'); liveUI(live.state);
   if (CAL.user && CAL.events.length) calCommit(CAL.events, '予定を新しいリンクに合わせました');
 });
-/* ほかのアプリから戻ったとき、待ち合わせサーバーとの接続が切れていたらつなぎ直す */
+/* 待ち合わせサーバーに名前が載っているかを見張る。切れたまま・壊れたままなら、つなぎ直す
+   （載っていないと、視聴者には「配信を待っています」と出たままになる） */
+let liveFixAt = 0;
+function liveWatchdog(now) {
+  if (WATCH || live.state === 'off') return;
+  const p = live.peer;
+  if (!p || p.open) return;                          // p がないのは名前の空き待ちの最中
+  if (!now && Date.now() - liveFixAt < 8000) return;
+  liveFixAt = Date.now();
+  if (p.destroyed) { live.peer = null; liveUI('wait', '待ち合わせサーバーにつなぎ直しています…'); livePeer(0); return; }
+  if (p.disconnected) { liveUI(live.state, '待ち合わせサーバーにつなぎ直しています…'); try { p.reconnect(); } catch (_) {} }
+}
+setInterval(() => liveWatchdog(false), 4000);
+/* 待ち合わせサーバーに、いまも自分の名前が載っているかを、別の接続から実際につないで確かめる。
+   スマホがほかのアプリに切り替わったあとなどは、接続が切れたことに気づけないまま、サーバーから名前が消えていることがある */
+let liveProbing = null;
+function liveSelfCheck() {
+  if (WATCH || live.state !== 'on' || !live.peer || !live.peer.open || liveProbing) return;
+  const me = live.peer;
+  let q = null, sent = false, done = false;
+  const fin = r => {                                   // r: 'ok' 載っている / 'gone' 消えている / 'unknown' 確かめられない
+    if (done) return; done = true; clearTimeout(t); liveProbing = null;
+    setTimeout(() => { try { q && q.destroy(); } catch (_) {} }, 0);
+    if (live.peer !== me || live.state === 'off') return;
+    if (r === 'ok') { if (me.open) liveUI('on'); return; }
+    if (r === 'unknown') { liveUI(live.state, '待ち合わせサーバーにつながりません（新しい視聴者が入れません）。つなぎ直しています…'); return; }
+    liveUI(live.state, '待ち合わせサーバーにつなぎ直しています…');   // 名前が消えていた：今の視聴者はそのままにして、名前だけ載せ直す
+    try { me.disconnect(); } catch (_) {}
+    setTimeout(() => { if (live.peer === me && me.disconnected && !me.destroyed) try { me.reconnect(); } catch (_) {} }, 500);
+  };
+  const t = setTimeout(() => fin(sent ? 'gone' : 'unknown'), 10000);
+  try { q = new Peer(PEER_OPTS); } catch (_) { fin('unknown'); return; }
+  liveProbing = { id: null, fin };
+  q.on('open', id => {
+    if (done) return;
+    liveProbing.id = id; sent = true;
+    q.connect(me.id, { reliable: true, metadata: { probe: 1 } });
+  });
+  q.on('error', e => fin(e.type === 'peer-unavailable' ? 'gone' : 'unknown'));
+}
+setInterval(liveSelfCheck, 15000);
+/* ほかのアプリから戻ったときは、すぐ確かめる */
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && live.peer && live.peer.disconnected && !live.peer.destroyed) live.peer.reconnect();
+  if (document.visibilityState !== 'visible') return;
+  liveWatchdog(true);
+  setTimeout(liveSelfCheck, 1000);
 });
 
 /* ---------- 視聴モード ---------- */
@@ -1612,6 +1671,11 @@ function startViewer() {
     if (!VW.peer) viewerConnect(); else viewerTry();
   };
   $('#camStartBtn').addEventListener('click', go);
+  $('#watchRepass').addEventListener('click', () => {   // 待っている間でも、パスワードを入れ直せる
+    VW.blocked = true; clearTimeout(VW.retry); clearTimeout(VW.slow);
+    if (VW.conn) { const old = VW.conn; VW.conn = null; try { old.close(); } catch (_) {} }
+    viewerAsk('勉強配信'); $('#watchPass').focus();
+  });
   $('#watchPass').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) go(); });
   $('#soundBtn').addEventListener('click', () => { video.muted = false; video.play().catch(() => {}); $('#soundBtn').classList.add('hidden'); });
 }
@@ -1641,6 +1705,7 @@ function viewerWait(text) {
   viewerChatUI(false);
   if (VW.blocked) return;
   camMsg(text, false);
+  if (!VW.ok) $('#watchHelp').classList.remove('hidden');
   clearTimeout(VW.retry); VW.retry = setTimeout(viewerTry, 3000);
 }
 function viewerConnect() {
@@ -1671,6 +1736,16 @@ function viewerConnect() {
     }
   });
 }
+let viewerFixAt = 0;
+function viewerWatchdog(now) {
+  const p = VW.peer;
+  if (!WATCH || !p || VW.blocked || p.open) return;
+  if (!now && Date.now() - viewerFixAt < 8000) return;
+  viewerFixAt = Date.now();
+  if (p.destroyed) viewerConnect(); else if (p.disconnected) { try { p.reconnect(); } catch (_) {} }
+}
+setInterval(() => viewerWatchdog(false), 4000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') viewerWatchdog(true); });
 function viewerTry() {
   clearTimeout(VW.retry);
   if (!VW.peer || VW.peer.destroyed) return;
@@ -1682,7 +1757,9 @@ function viewerTry() {
   VW.slow = setTimeout(() => {                         // 配信は見つかったのに、配信者のスマホと直接つながらない（回線の相性）
     if (VW.conn !== conn || conn.open || VW.blocked) return;
     camMsg('配信者のスマホにつながりません。つなぎ直しています…\n回線の相性でつながらないことがあります。Wi-Fi とモバイル回線を切り替えると、つながることがあります', false);
-    viewerTry();
+    const old = VW.peer; VW.peer = null; VW.conn = null;
+    setTimeout(() => { try { old && old.destroy(); } catch (_) {} }, 0);
+    viewerConnect();
   }, 12000);
   conn.on('open', () => {
     clearTimeout(VW.slow);
