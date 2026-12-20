@@ -66,6 +66,27 @@ body:not(.edit) .textov.empty{display:none}
   width:48px;height:48px;border-radius:50%;border:none;background:rgba(0,0,0,.5);color:#fff;opacity:.55;z-index:50;
   display:flex;align-items:center;justify-content:center;padding:0;touch-action:manipulation}
 body.edit #gear, body.hidegear:not(.edit) #gear{display:none}
+#soundBtn{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:70;
+  font:inherit;font-size:16px;font-weight:700;padding:12px 22px;border:none;border-radius:999px;background:rgba(0,0,0,.75);color:#fff}
+#liveBadge{position:fixed;left:calc(12px + env(safe-area-inset-left));top:calc(12px + env(safe-area-inset-top));z-index:55;
+  display:none;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:rgba(0,0,0,.55);
+  font-size:12px;font-weight:700;letter-spacing:.08em;pointer-events:none}
+body.onair:not(.viewer) #liveBadge{display:flex}
+.dot{width:8px;height:8px;border-radius:50%;background:#ff3b5c;flex:none}
+body.onair .dot{animation:pulse 1.6s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.35}}
+body.viewer #gear,body.viewer #panel{display:none!important}
+body.viewer .overlay{pointer-events:none}
+body.viewer:not(.synced) .overlay{visibility:hidden}
+body.viewer #camMsgText{white-space:pre-line}
+.phead .live{flex:none;display:inline-flex;align-items:center;gap:6px;border:1px solid rgba(255,255,255,.18);border-radius:999px;
+  background:transparent;color:#fff;font:inherit;font-size:13px;font-weight:700;padding:7px 12px}
+.phead .live .dot{background:#99a}
+.phead .live.on{border-color:rgba(255,59,92,.6);background:rgba(255,59,92,.15)}
+.phead .live.on .dot{background:#ff3b5c}
+.livestat{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:700;margin:4px 0 10px}
+.livestat .lc{margin-left:auto;font-weight:400;color:#ccd}
+#liveUrl{display:block;width:100%;font-size:13px;color:#ccd}
 #toast{position:fixed;top:calc(14px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:80;
   background:rgba(0,0,0,.78);padding:8px 16px;border-radius:20px;font-size:14px;max-width:90vw;text-align:center;
   opacity:0;transition:opacity .3s;pointer-events:none}
@@ -184,6 +205,8 @@ p[data-guide],li[data-guide]{position:relative;padding-right:30px}
   <div id="texts"></div>
   <div id="timer" class="overlay"><span id="timerLabel"></span><span id="timerText">25:00</span></div>
   <div id="counter" class="overlay"><span id="counterText">第1問 / 全20問</span><span id="counterSub"></span></div>
+  <button id="soundBtn" class="hidden" type="button">タップで音を出す</button>
+  <div id="liveBadge"><span class="dot"></span>LIVE <span id="liveBadgeN">0</span></div>
   <div id="camMsg" class="hidden">
     <div id="camMsgText">カメラを準備しています…</div>
     <button id="camStartBtn" type="button">カメラを開始</button>
@@ -202,6 +225,7 @@ p[data-guide],li[data-guide]{position:relative;padding-right:30px}
   <div class="phead">
     <div class="pbar">
       <span class="ptitle">設定</span>
+      <button class="live" id="liveBtn" type="button"><span class="dot"></span>配信</button>
       <button class="icon" id="minBtn" type="button" aria-label="パネルをたたむ">▾</button>
       <button class="done" id="doneBtn" type="button">完了</button>
     </div>
@@ -320,6 +344,20 @@ p[data-guide],li[data-guide]{position:relative;padding-right:30px}
       <div id="imgList"></div>
     </section>
 
+    <section class="pane" id="p-live">
+      <label class="chk"><input type="checkbox" id="chkMic">声も届ける（マイクを使う）</label>
+      <div class="row big"><button type="button" class="primary" id="liveStart">配信を始める</button></div>
+      <div id="liveOn" class="hidden">
+        <div class="livestat"><span class="dot"></span><span id="liveStatus"></span><span class="lc">視聴 <b id="liveCount">0</b>人</span></div>
+        <input type="text" id="liveUrl" readonly aria-label="視聴用のリンク">
+        <div class="row"><button type="button" class="primary" id="liveShare">リンクを送る</button><button type="button" id="liveCopy">コピー</button></div>
+        <label class="chk" id="micMuteRow"><input type="checkbox" id="chkMicMute">マイクをミュート</label>
+        <div class="row"><button type="button" class="danger" id="liveStop">配信を止める</button></div>
+      </div>
+      <p class="note" data-guide="live-note">視聴は3人程度まで。配信中は Safari をこの画面のまま開いておいてください（ほかのアプリに切り替えると、映像と声が止まります）。</p>
+      <div class="row"><button type="button" id="liveNewId">新しいリンクにする</button></div>
+    </section>
+
     <section class="pane" id="p-text">
       <button type="button" class="primary wide" id="textAdd">＋ 文字を追加</button>
       <div id="textList"></div>
@@ -370,6 +408,7 @@ p[data-guide],li[data-guide]{position:relative;padding-right:30px}
   </div>
 </div>
 
+<script src="vendor/peerjs.min.js"></script>
 <script>
 (() => {
 'use strict';
@@ -414,6 +453,7 @@ const DEFAULTS = {
              eta: true, etaFmt: 'eta', paceMode: 'auto', paceMin: 5 },
   cam: { facing: 'environment', deviceId: '', fit: 'cover', zoom: 1, flipX: false, flipY: false },
   ui: { hideGear: false, seenHint: false, hiddenGuides: [] },
+  live: { mic: true },
   images: [],
   texts: []
 };
@@ -428,18 +468,20 @@ function merge(def, obj) {
 }
 function readJSON(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (_) { return null; } }
 function writeJSON(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} }
-const savedS = readJSON(KEY);
-const firstVisit = !savedS;
+const WATCH = (location.hash.match(/[#&]watch=([\w-]+)/) || [])[1] || null;   // 視聴モード
+const savedS = WATCH ? null : readJSON(KEY);
+const firstVisit = !WATCH && !savedS;
 let S = merge(DEFAULTS, savedS || {});
-let T = Object.assign({ running: false, startAt: 0, acc: 0 }, readJSON(TKEY) || {});
+let T = Object.assign({ running: false, startAt: 0, acc: 0 }, WATCH ? {} : readJSON(TKEY) || {});
 const CKEY = 'hct-counter-v1';
-let C = Object.assign({ n: 1, marks: [], doneAt: 0 }, readJSON(CKEY) || {});
+let C = Object.assign({ n: 1, marks: [], doneAt: 0 }, WATCH ? {} : readJSON(CKEY) || {});
 if (!Array.isArray(C.marks)) C.marks = [];
 C.marks = C.marks.slice(0, Math.max(0, C.n - 1));
 while (C.marks.length < C.n - 1) C.marks.push(null);
-const save = () => writeJSON(KEY, S);
-const saveT = () => writeJSON(TKEY, T);
-const saveC = () => writeJSON(CKEY, C);
+const live = { peer: null, viewers: new Map(), mic: null, state: 'off' };   // 配信の状態
+const save = () => { if (WATCH) return; writeJSON(KEY, S); liveDirty(); };
+const saveT = () => { if (WATCH) return; writeJSON(TKEY, T); liveDirty(); };
+const saveC = () => { if (WATCH) return; writeJSON(CKEY, C); liveDirty(); };
 
 /* ---------- 要素 ---------- */
 const stage = $('#stage'), video = $('#video'), timerEl = $('#timer'), timerText = $('#timerText'),
@@ -580,7 +622,7 @@ function fitInside(el, pos) {
 function makeDraggable(el, getPos, setPos, onTap, onEnd, onLong) {
   let st = null;
   el.addEventListener('pointerdown', e => {
-    if (!isEdit() && !onTap) return;
+    if (WATCH || (!isEdit() && !onTap)) return;
     e.preventDefault(); e.stopPropagation();
     if (st && Date.now() - st.t < 3000) return;   // 2本目の指は無視（1本目のタップを優先）
     try { el.setPointerCapture(e.pointerId); } catch (_) {}
@@ -718,7 +760,7 @@ counterEl.addEventListener('animationend', e => counterEl.classList.remove(e.ani
 /* 配信中：何もないところを長押しで設定を開く */
 let lp = null;
 stage.addEventListener('pointerdown', e => {
-  if (isEdit() || e.target.closest('#camMsg button')) return;
+  if (WATCH || isEdit() || e.target.closest('#camMsg button,#soundBtn')) return;
   lp = { x: e.clientX, y: e.clientY, t: setTimeout(() => { lp = null; openPanel(); }, 700) };
 });
 stage.addEventListener('pointermove', e => {
@@ -935,7 +977,7 @@ function applyVideo() {
   video.style.transform = `scale(${(c.flipX ? -1 : 1) * z},${(c.flipY ? -1 : 1) * z})`;
 }
 async function startCamera() {
-  if (camBusy) return;
+  if (camBusy || WATCH) return;
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
     camMsg('このブラウザではカメラを使えません。Safari で https のアドレスを開いてください。', false); return;
   }
@@ -960,6 +1002,7 @@ async function startCamera() {
   if (track) track.addEventListener('ended', () => { if (stream && stream.getVideoTracks()[0] === track) camMsg('カメラが止まりました。'); });
   hideCamMsg(); camBusy = false;
   updateCamInfo(); listDevices();
+  liveReplaceVideo();
 }
 function updateCamInfo() {
   const tr = stream && stream.getVideoTracks()[0];
@@ -987,6 +1030,7 @@ $('#selDevice').addEventListener('change', e => { S.cam.deviceId = e.target.valu
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible') return;
   keepAwake();
+  if (WATCH) return;
   const tr = stream && stream.getVideoTracks()[0];
   if (!tr || tr.readyState === 'ended') { startCamera(); return; }
   if (tr.muted) setTimeout(() => { const t2 = stream && stream.getVideoTracks()[0]; if (!t2 || t2.muted || t2.readyState === 'ended') startCamera(); }, 1500);
@@ -1157,14 +1201,273 @@ $('#wipeBtn').addEventListener('click', () => {
 });
 $('#unwipeBtn').addEventListener('click', () => { S.ui.hiddenGuides = []; save(); applyGuides(); });
 
+
+/* ---------- このページから配信（WebRTC / PeerJS） ----------
+   配信する側：カメラ映像（と声）を視聴者ごとに直接送り、タイマー・問題数・文字・画像の状態はデータで送る。
+   視聴する側：同じページを #watch=ID で開き、受け取った状態でタイマーなどを描き直す（文字がにじまない）。
+   待ち合わせ（最初に互いを見つける）だけ PeerJS の公開サーバーを使う。映像と声は暗号化されて直接届く。 */
+const LIVE_MAX = 5;                                    // 視聴は3人程度を想定。念のため5人で打ち切る
+const LKEY = 'hct-live-v1';
+const SIG = (() => {                                   // テスト用：?sig=127.0.0.1:9000 で待ち合わせサーバーを差し替え
+  const m = location.search.match(/[?&]sig=([\w.-]+)(?::(\d+))?/);
+  return m ? { host: m[1], port: +(m[2] || 9000), path: '/', secure: false } : {};
+})();
+const PEER_OPTS = Object.assign({ config: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] } }, SIG);
+const newLiveId = () => 'hct-' + Array.from(crypto.getRandomValues(new Uint8Array(9)), b => (b % 36).toString(36)).join('');
+function liveId() {
+  const L = readJSON(LKEY) || {};
+  if (!L.id) { L.id = newLiveId(); writeJSON(LKEY, L); }
+  return L.id;
+}
+function watchUrl() {
+  const q = location.search.match(/[?&]sig=[^&]*/);
+  return location.origin + location.pathname + (q ? '?' + q[0].slice(1) : '') + '#watch=' + liveId();
+}
+function liveSnapshot() {
+  const { style, timer, counter, cam, texts, images } = S;
+  return { t: 'state', now: Date.now(), S: { style, timer, counter, cam, texts, images }, T, C };
+}
+let liveSendTimer = 0;
+function liveDirty() {                                 // 設定が変わったら少しまとめてから送る
+  if (!live.peer || !live.viewers.size || liveSendTimer) return;
+  liveSendTimer = setTimeout(() => { liveSendTimer = 0; liveBroadcast(liveSnapshot()); }, 150);
+}
+function liveBroadcast(msg) {
+  live.viewers.forEach(v => { if (v.conn.open) try { v.conn.send(msg); } catch (_) {} });
+}
+function liveOutStream() {
+  const tracks = [];
+  const vt = stream && stream.getVideoTracks()[0]; if (vt) tracks.push(vt);
+  if (live.mic) tracks.push(live.mic);
+  return new MediaStream(tracks);
+}
+/* カメラを起動し直したら、送っている映像も新しいカメラに差し替える */
+function liveReplaceVideo() {
+  if (!live.peer) return;
+  const vt = stream && stream.getVideoTracks()[0]; if (!vt) return;
+  live.viewers.forEach(v => {
+    const pc = v.call && v.call.peerConnection; if (!pc) return;
+    pc.getSenders().forEach(sd => { if (sd.track && sd.track.kind === 'video' && sd.track !== vt) sd.replaceTrack(vt).catch(() => {}); });
+  });
+}
+async function liveSendImages(conn) {
+  for (const m of S.images) {
+    try {
+      const rec = await idbGet(m.id);
+      if (rec && rec.buf && conn.open) conn.send({ t: 'img', id: m.id, type: rec.type, buf: rec.buf });
+    } catch (_) {}
+  }
+}
+function liveUI(state, text) {
+  live.state = state;
+  document.body.classList.toggle('onair', state === 'on');
+  $('#liveBtn').classList.toggle('on', state === 'on');
+  $('#liveStart').classList.toggle('hidden', state !== 'off');
+  $('#liveOn').classList.toggle('hidden', state === 'off');
+  $('#liveStatus').textContent = text || (state === 'on' ? '配信中' : state === 'wait' ? '準備中…' : '');
+  $('#liveCount').textContent = live.viewers.size;
+  $('#liveBadgeN').textContent = live.viewers.size;
+  $('#liveUrl').value = state === 'off' ? '' : watchUrl();
+  $('#chkMicMute').checked = !!(live.mic && !live.mic.enabled);
+  $('#micMuteRow').classList.toggle('hidden', !live.mic);
+  $('#chkMic').checked = S.live.mic; $('#chkMic').disabled = state !== 'off';
+}
+async function liveStart() {
+  if (live.peer) return;
+  if (typeof Peer !== 'function') { toast('配信の部品を読み込めませんでした。通信を確認して、ページを開き直してください', 4000); return; }
+  if (!stream) { toast('先にカメラを起動してください'); return; }
+  liveUI('wait');
+  if (S.live.mic) {
+    try {
+      const a = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
+      live.mic = a.getAudioTracks()[0] || null;
+    } catch (e) { toast('マイクを使えませんでした。声なしで配信します', 3500); live.mic = null; }
+  }
+  livePeer(0);
+}
+function livePeer(tries) {
+  const peer = new Peer(liveId(), PEER_OPTS);
+  live.peer = peer;
+  peer.on('open', () => { if (live.peer === peer) liveUI('on'); });
+  peer.on('connection', conn => liveAccept(conn));
+  peer.on('disconnected', () => {                     // 待ち合わせサーバーとの接続だけが切れた（視聴中の映像は続く）
+    if (live.peer === peer && !peer.destroyed) setTimeout(() => { if (live.peer === peer && peer.disconnected) peer.reconnect(); }, 2000);
+  });
+  peer.on('error', e => {
+    if (live.peer !== peer) return;
+    if (e.type === 'unavailable-id' && tries < 10) {   // 前回の配信の名前がサーバーに残っている。少し待ってやり直す
+      liveUI('wait', '前の配信の後片付けを待っています…');
+      peer.destroy(); live.peer = null;
+      setTimeout(() => { if (live.state !== 'off') livePeer(tries + 1); }, 3000);
+    } else if (e.type === 'network' || e.type === 'server-error' || e.type === 'socket-error' || e.type === 'socket-closed') {
+      liveUI(live.state === 'on' ? 'on' : 'wait', '待ち合わせサーバーにつながりません。再接続しています…');
+    } else if (e.type === 'unavailable-id') {
+      liveStop(); toast('配信を始められませんでした。「新しいリンクにする」を押してからやり直してください', 4500);
+    }
+  });
+}
+function liveAccept(conn) {
+  if (live.viewers.size >= LIVE_MAX) {
+    conn.on('open', () => { conn.send({ t: 'full' }); setTimeout(() => conn.close(), 800); });
+    return;
+  }
+  const v = { conn, call: null, last: Date.now() };
+  conn.on('data', () => { v.last = Date.now(); });   // 視聴者からの合図
+  conn.on('open', () => {
+    live.viewers.set(conn.peer, v);
+    conn.send(liveSnapshot());
+    liveSendImages(conn);
+    v.call = live.peer.call(conn.peer, liveOutStream());
+    if (v.call) v.call.on('close', () => drop());
+    liveUI(live.state);
+    toast(`視聴者が入りました（${live.viewers.size}人）`, 1800);
+  });
+  const drop = () => {
+    if (live.viewers.get(conn.peer) !== v) return;
+    live.viewers.delete(conn.peer);
+    try { v.call && v.call.close(); } catch (_) {}
+    try { conn.close(); } catch (_) {}
+    if (live.state !== 'off') liveUI(live.state);
+  };
+  v.drop = drop;
+  conn.on('close', drop);
+  conn.on('error', drop);
+}
+function liveStop() {
+  liveBroadcast({ t: 'bye' });
+  const peer = live.peer; live.peer = null;
+  live.viewers.forEach(v => { try { v.call && v.call.close(); } catch (_) {} try { v.conn.close(); } catch (_) {} });
+  live.viewers.clear();
+  if (live.mic) { live.mic.stop(); live.mic = null; }
+  if (peer) setTimeout(() => peer.destroy(), 300);
+  liveUI('off');
+}
+setInterval(() => {
+  if (!live.peer || !live.viewers.size) return;
+  liveBroadcast(liveSnapshot());
+  // 視聴者がページを閉じても切断の知らせはすぐ来ないので、合図が10秒途切れたら抜けたとみなす
+  const now = Date.now();
+  live.viewers.forEach(v => { if (now - v.last > 10000) { try { v.conn.close(); } catch (_) {} v.drop && v.drop(); } });
+}, 3000);
+
+$('#liveBtn').addEventListener('click', () => {
+  $$('.tab').forEach(x => x.classList.remove('active'));
+  $$('.pane').forEach(p => p.classList.toggle('active', p.id === 'p-live'));
+  panel.classList.remove('min'); $('#minBtn').textContent = '▾';
+});
+$('#liveStart').addEventListener('click', liveStart);
+$('#liveStop').addEventListener('click', () => { if (confirm('配信を止めますか？（視聴者の画面は「配信を待っています」になります）')) liveStop(); });
+$('#chkMic').addEventListener('change', e => { S.live.mic = e.target.checked; save(); });
+$('#chkMicMute').addEventListener('change', e => { if (live.mic) live.mic.enabled = !e.target.checked; });
+$('#liveCopy').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText(watchUrl()); toast('視聴用のリンクをコピーしました'); }
+  catch (_) { const i = $('#liveUrl'); i.focus(); i.select(); toast('リンクを選択しました。長押しでコピーしてください'); }
+});
+$('#liveShare').addEventListener('click', async () => {
+  if (navigator.share) { try { await navigator.share({ title: '勉強配信', url: watchUrl() }); } catch (_) {} }
+  else $('#liveCopy').click();
+});
+$('#liveNewId').addEventListener('click', () => {
+  if (live.peer) { toast('配信を止めてから押してください'); return; }
+  if (!confirm('新しいリンクにしますか？前に送ったリンクでは見られなくなります。')) return;
+  writeJSON(LKEY, { id: newLiveId() }); toast('新しいリンクにしました');
+});
+/* ほかのアプリから戻ったとき、待ち合わせサーバーとの接続が切れていたらつなぎ直す */
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && live.peer && live.peer.disconnected && !live.peer.destroyed) live.peer.reconnect();
+});
+
+/* ---------- 視聴モード ---------- */
+function startViewer() {
+  document.body.classList.add('viewer');
+  video.muted = true;
+  $('#camStartBtn').textContent = '視聴を始める';
+  camMsg('勉強配信', true);
+  const btn = $('#camStartBtn');
+  btn.addEventListener('click', () => { camMsg('配信につないでいます…', false); viewerConnect(); }, { once: true });
+  $('#soundBtn').addEventListener('click', () => { video.muted = false; video.play().catch(() => {}); $('#soundBtn').classList.add('hidden'); });
+}
+const VW = { peer: null, conn: null, retry: 0, ping: 0, lastTexts: '' };
+window.addEventListener('pagehide', () => { if (VW.conn) try { VW.conn.close(); } catch (_) {} });
+function viewerWait(text) {
+  camMsg(text, false);
+  clearTimeout(VW.retry); VW.retry = setTimeout(viewerTry, 3000);
+}
+function viewerConnect() {
+  const peer = new Peer(PEER_OPTS); VW.peer = peer;
+  peer.on('open', viewerTry);
+  peer.on('call', call => {
+    call.answer();                                     // こちらからは何も送らない（受信だけ）
+    call.on('stream', rs => {                          // 映像と声で2回届くことがあるので、同じものなら何もしない
+      if (video.srcObject === rs) return;
+      video.srcObject = rs;
+      hideCamMsg();
+      const hasAudio = rs.getAudioTracks().length > 0;
+      video.muted = !hasAudio;
+      $('#soundBtn').classList.add('hidden');
+      video.play().catch(e => {
+        if (e.name !== 'NotAllowedError') return;      // 別の読み込みで中断されただけなら、そちらで再生される
+        video.muted = true; video.play().catch(() => {});   // 音ありの自動再生が止められた：音なしで流し、ボタンで音を出す
+        if (hasAudio) $('#soundBtn').classList.remove('hidden');
+      });
+    });
+    call.on('close', () => viewerWait('配信が止まりました。再開すると自動でつながります'));
+  });
+  peer.on('disconnected', () => { if (!peer.destroyed) setTimeout(() => peer.reconnect(), 2000); });
+  peer.on('error', e => {
+    if (e.type === 'peer-unavailable') viewerWait('配信を待っています…\n始まると自動でつながります');
+    else if (e.type === 'network' || e.type === 'server-error' || e.type === 'socket-error' || e.type === 'socket-closed')
+      camMsg('待ち合わせサーバーにつながりません。通信を確認してください', false);
+  });
+}
+function viewerTry() {
+  clearTimeout(VW.retry);
+  if (!VW.peer || VW.peer.destroyed) return;
+  if (VW.peer.disconnected) { VW.retry = setTimeout(viewerTry, 3000); return; }
+  if (VW.conn) { try { VW.conn.close(); } catch (_) {} }
+  const conn = VW.peer.connect(WATCH, { reliable: true }); VW.conn = conn;
+  conn.on('data', viewerData);
+  conn.on('open', () => {
+    clearInterval(VW.ping);
+    VW.ping = setInterval(() => { if (conn.open) try { conn.send({ t: 'ping' }); } catch (_) {} }, 3000);
+  });
+  conn.on('close', () => { if (VW.conn === conn) viewerWait('配信が止まりました。再開すると自動でつながります'); });
+}
+function viewerData(msg) {
+  if (!msg || !msg.t) return;
+  if (msg.t === 'full') { clearTimeout(VW.retry); camMsg('視聴できる人数がいっぱいです。少し待ってから開き直してください', false); return; }
+  if (msg.t === 'bye') { viewerWait('配信が止まりました。再開すると自動でつながります'); return; }
+  if (msg.t === 'img') {
+    const m = S.images.find(x => x.id === msg.id) || { id: msg.id, x: 50, y: 50, w: 35, op: 100 };
+    if (!imgEls.has(msg.id)) mountImage(m, URL.createObjectURL(new Blob([msg.buf], { type: msg.type || 'image/png' })));
+    return;
+  }
+  if (msg.t !== 'state') return;
+  document.body.classList.add('synced');
+  const shift = Date.now() - msg.now;                  // 相手の時計とのずれを、タイマーの開始時刻で吸収する
+  S = merge(DEFAULTS, msg.S);
+  T = Object.assign({ running: false, startAt: 0, acc: 0 }, msg.T); if (T.running) T.startAt += shift;
+  C = Object.assign({ n: 1, marks: [], doneAt: 0 }, msg.C);
+  applyStyle(); applyVideo(); renderCounter(); lastText = ''; render(); lastEta = ''; renderEta();
+  const tj = JSON.stringify(S.texts);
+  if (tj !== VW.lastTexts) { VW.lastTexts = tj; renderTexts(); } else S.texts.forEach(applyText);
+  // 画像：消えたものを外し、残っているものは位置などを合わせる
+  imgEls.forEach((r, id) => { if (!S.images.some(m => m.id === id)) { r.el.remove(); imgEls.delete(id); } });
+  S.images.forEach(m => applyImage(m));
+}
+
 /* ---------- 起動 ---------- */
-applyGuides();
-applyStyle(); applyVideo(); syncUI(); render();
-initImages();
-renderTexts();
-startCamera();
+applyStyle(); applyVideo(); render();
 keepAwake();
-if (firstVisit) { save(); openPanel(); }
+if (WATCH) startViewer();
+else {
+  applyGuides(); syncUI();
+  initImages();
+  renderTexts();
+  startCamera();
+  liveUI('off');
+  if (firstVisit) { save(); openPanel(); }
+}
 })();
 </script>
 </body>

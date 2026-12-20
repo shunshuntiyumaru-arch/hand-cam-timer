@@ -10,6 +10,7 @@ iPhoneのSafariで開いて使います。
 - 画像を重ねて表示（端末の中だけに保存され、どこにも送信されません）
 - 文字（テキストボックス）を重ねて表示。いくつでも追加でき、複数行・大きさ・色・背景を1つずつ変えられる
 - 設定・タイマー・問題数は自動保存（ページを開き直しても続きから）
+- このページから直接配信（試作）。「配信」→「配信を始める」で視聴用リンクを作り、LINEなどで送る。映像と声は視聴者に直接届き、タイマーなどは視聴者の画面で描き直す。視聴は3人程度まで
 - 設定画面の説明文（ガイド。「LINEで配信する手順」も含む）は右端の×で1つずつ消せる。「使い方」の「証拠隠滅」でまとめて消せて、「元に戻す」で全部戻る
 
 ## 使い方
@@ -22,6 +23,8 @@ iPhoneのSafariで開いて使います。
 - 本体は `index.html` 1ファイル（HTML/CSS/JS）。GitHub Pages（main / root）で公開
 - 保存先：localStorage `hct-settings-v1`（設定。テキストボックスは `texts` に保存。消したガイドは `ui.hiddenGuides` に `data-guide` の名前で保存）, `hct-timer-v1`（タイマー状態）, `hct-counter-v1`（問題数 `n`=今何問目、`marks`=各問を解き終えた時点のタイマー経過ms、`doneAt`）／画像は IndexedDB `hand-cam-timer`
 - 終了予定：平均ペース＝最後に解き終えた時点の経過時間÷解いた問題数。残り時間＝ペース×(残り問題数−1)＋max(0, ペース−今の問題にかけた時間)
-- テスト（Playwright＋Chrome の仮カメラ）：リポジトリ直下で `python3 -m http.server 8765` を起動し、`python3 dev/tests/test_page.py` / `test_eta.py` / `test_tap.py` / `test_guides.py` / `test_zoom.py` / `test_text.py`
+- テスト（Playwright＋Chrome の仮カメラ）：リポジトリ直下で `python3 -m http.server 8765` を起動し、`python3 dev/tests/test_page.py` / `test_eta.py` / `test_tap.py` / `test_guides.py` / `test_zoom.py` / `test_text.py` / `test_live.py`
   - `test_tap.py` は指のブレ・長めのタップ・端のタップ・2連続タップ・長押しを実際のタッチ操作で再現
+  - `test_live.py` は手元に PeerJS の待ち合わせサーバーが要る（起動していなければ `npx --yes peer@1.0.2 --port 9000 --host 127.0.0.1` で自動起動）
+- 配信：PeerJS（`vendor/peerjs.min.js`）。配信する側の ID は localStorage `hct-live-v1`。視聴モードは `#watch=ID`、テスト用に `?sig=ホスト:ポート` で待ち合わせサーバーを差し替えられる。視聴者は3秒ごとに合図を送り、10秒途切れたら抜けたとみなす
   - フォントの読み込み確認に `document.fonts.check()` は使わない。Google Fonts は区切りファイルが重なっていて、表示に使われない側が未読込のまま残るため常に false になる（`test_page.py` は FontFace の status で判定）
