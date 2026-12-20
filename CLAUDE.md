@@ -14,7 +14,7 @@ iPhoneのSafariでこのページを開き、LINEの「画面シェア」で流�
 - 確認できていないこと（特に実機のiPhoneやLINEでの動作）は、未確認だとはっきり書く
 - 変更したら `dev/tests` のテストを実行してから push する
   - 起動：リポジトリ直下で `python3 -m http.server 8765`
-  - 実行：`python3 dev/tests/test_page.py` / `test_eta.py` / `test_tap.py` / `test_guides.py` / `test_zoom.py` / `test_text.py` / `test_live.py`（Playwright と Chrome の仮カメラを使う）
+  - 実行：`python3 dev/tests/test_page.py` / `test_eta.py` / `test_tap.py` / `test_guides.py` / `test_zoom.py` / `test_text.py` / `test_live.py` / `test_calendar.py`（Playwright と Chrome の仮カメラを使う）
 
 ## 実装済みの機能
 - カメラ：外カメラ／内カメラ・レンズの切り替え、反転、ズーム、表示の合わせ方。LINEから戻ったときにカメラが止まっていたら自動で再起動
@@ -36,6 +36,13 @@ iPhoneのSafariでこのページを開き、LINEの「画面シェア」で流�
   - 待ち合わせは PeerJS の公開サーバー（0.peerjs.com）。ライブラリは `vendor/peerjs.min.js`（PeerJS 1.5.5、MIT）。中継用の TURN サーバーはなし
   - 視聴パスワード：配信者が配信画面で決める（ページのプログラムには書かない。リポジトリが公開のため）。決めないと配信を始められない。確認は配信者の iPhone 側で行い、合った人にだけ映像・声・状態を送る。何回間違えても締め出さない（返事を1秒遅らせるだけ）。合ったパスワードは視聴者のスマホに覚える
   - `test_live.py` は配信1人＋視聴3人で確認済み（待ち合わせサーバーは手元で起動、`?sig=127.0.0.1:9000`）
+- 2026-12-20：配信予定（Firebase）。配信画面の「配信予定」で、Google でログインして予定（日付・開始時刻・内容・問題数・メモ）を追加・変更・削除できる。視聴者は視聴用リンクでパスワードを入れると、配信していないときでも近い予定を5件まで見られる
+  - Firebase プロジェクトはユーザーの Google アカウントで作成（`hand-cam-timer`、Firestore は asia-northeast1）。ほかの人が配信者になる場合も同じプロジェクトを使う
+  - 予定は Firestore の `calendars/{calId}`。calId は「視聴用リンクの番号＋視聴パスワード」の SHA-256 から作るので、パスワードを知らないと探せない。書けるのは作った本人だけ。ルールは `dev/firebase/firestore.rules`（コンソールに貼ったものと同じ。変えたら両方そろえる）
+  - `owners/{uid}` に視聴用リンクの番号・パスワードを保存し、別のスマホでログインすると引き継げる
+  - 読み書きは Firestore の REST。Firebase の部品（`vendor/firebase-app-compat.js` / `firebase-auth-compat.js`、13.5.1、Apache-2.0）はログインのためだけに、配信画面を開いたときに読み込む
+  - 視聴用リンクは配信していないときも表示して送れる
+  - `test_calendar.py` は Firebase エミュレーター（firebase-tools 14、Java 21 以上）で確認。この環境では Google のログイン画面（apis.google.com）が開けないので、エミュレーターの「Google でログインした扱い」（`?fb=emu` のときだけある `__calTestLogin`）を使う
 
 ## まだ確認できていないこと（実機テストが必要）
 - iPhoneのSafariでカメラを使いながら、LINEの画面シェアをする組み合わせ。LINEが裏に回ったときにSafariがカメラを使えるか、通話の音声に影響しないか
@@ -44,8 +51,10 @@ iPhoneのSafariでこのページを開き、LINEの「画面シェア」で流�
 - ダブルタップでの拡大が実機で止まるか（特に、拡大されたときに元の大きさに戻す処理）
 - このページからの配信：iPhoneのSafariから実際の回線で届くか、長時間（1時間以上）途切れないか、電池と発熱。本番の待ち合わせサーバー（0.peerjs.com）はこの環境からは接続できず未確認
 - スマホの回線（4G/5G）どうしではつながらないことがある。その場合は TURN サーバーが必要
+- 配信予定：iPhone の Safari で Google ログイン（ポップアップ）が開けるか。本番の Firebase（ルールの公開を含む）への読み書き
 
 ## 次にやる候補（ユーザーの判断待ちのものを含む）
+0. 視聴者からのコメント、PayPay の送金を「スパチャ」風に大きく表示する機能（ユーザーの依頼あり。送金額はページからは確かめられないので、視聴者が入力した金額を表示する形になる）
 1. iPadで問題を解く画面と、iPhoneの全身カメラを同時に配信する構成
    - 同じLINEアカウントで、iPhoneとiPadが同じグループ通話に同時に参加できるかは未確認。ユーザーが実機で試す予定
 2. 「カメラなし（タイマーと問題数だけ）」の表示モード

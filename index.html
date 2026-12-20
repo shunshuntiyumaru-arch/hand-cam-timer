@@ -88,6 +88,34 @@ body.viewer #camMsgText{white-space:pre-line}
 .livestat{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:700;margin:4px 0 10px}
 .livestat .lc{margin-left:auto;font-weight:400;color:#ccd}
 #liveUrl{display:block;width:100%;font-size:13px;color:#ccd}
+.calh{margin-top:22px!important;padding-top:14px;border-top:1px solid rgba(255,255,255,.08)}
+.calwho{display:flex;align-items:center;gap:8px;font-size:13px;color:#aab;margin:4px 0 8px}
+.calwho span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pbody button.linkbtn{padding:4px 2px;border:none;background:transparent;color:#99a;font-size:13px;text-decoration:underline;text-underline-offset:3px}
+.calitem{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:10px 0;border-top:1px solid rgba(255,255,255,.08)}
+.calitem .when{font-size:14px;font-weight:700}
+.calitem .what{grid-column:1;font-size:14px;color:#dde}
+.calitem .memo{grid-column:1;font-size:12px;color:#99a}
+.calitem .memo:empty{display:none}
+.calitem .acts{grid-column:2;grid-row:1 / span 3;display:flex;flex-direction:column;gap:6px;justify-content:center}
+.pbody .calitem .acts button{padding:6px 12px;font-size:13px}
+.calitem.past{opacity:.45}
+.calform{margin-top:10px;display:flex;flex-direction:column;gap:8px}
+.calrow{display:flex;gap:8px}
+.calrow>input{flex:1;min-width:0}
+.calform .row{margin:2px 0 0}
+#schedBox{width:min(340px,88vw);margin-top:10px;text-align:left;background:rgba(255,255,255,.06);
+  border:1px solid rgba(255,255,255,.1);border-radius:16px;padding:14px 16px}
+#schedBox .sh{font-size:12px;letter-spacing:.14em;color:#99a;margin-bottom:6px}
+#schedList{list-style:none;margin:0;padding:0}
+#schedList li{display:flex;flex-direction:column;padding:8px 0;border-top:1px solid rgba(255,255,255,.07)}
+#schedList li:first-child{border-top:none}
+#schedList .when{font-size:15px;font-weight:700}
+#schedList .what{font-size:14px;color:#dde}
+#schedList .memo{font-size:12px;color:#99a}
+#schedList .memo:empty{display:none}
+#schedList li.next .when{color:var(--accent)}
+#schedList li.none{color:#99a;font-size:14px}
 #toast{position:fixed;top:calc(14px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:80;
   background:rgba(0,0,0,.78);padding:8px 16px;border-radius:20px;font-size:14px;max-width:90vw;text-align:center;
   opacity:0;transition:opacity .3s;pointer-events:none}
@@ -127,7 +155,7 @@ body.edit #panel{display:flex}
 .field{display:block;margin:12px 0;font-size:14px;color:#ccd}
 .field output{color:#fff;font-weight:700;margin-left:4px}
 .field select,.field input[type=text],.field input[type=range]{display:block;width:100%;margin-top:6px}
-select,input[type=text],input[type=number],textarea{font-family:inherit;font-size:16px;color:#fff;background:#2b2e38;
+select,input[type=text],input[type=number],input[type=date],input[type=time],textarea{color-scheme:dark;font-family:inherit;font-size:16px;color:#fff;background:#2b2e38;
   border:1px solid #4a4e5c;border-radius:8px;padding:8px;-webkit-user-select:text;user-select:text}
 input[type=range]{accent-color:var(--accent);height:28px}
 .chk{display:flex;align-items:center;gap:10px;margin:10px 0;font-size:14px;line-height:1.4}
@@ -212,6 +240,7 @@ p[data-guide],li[data-guide]{position:relative;padding-right:30px}
     <div id="camMsgText">カメラを準備しています…</div>
     <input type="text" id="watchPass" class="hidden" maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="パスワード" aria-label="パスワード">
     <button id="camStartBtn" type="button">カメラを開始</button>
+    <div id="schedBox" class="hidden"><div class="sh">配信予定</div><ul id="schedList"></ul></div>
   </div>
 </div>
 
@@ -351,16 +380,30 @@ p[data-guide],li[data-guide]{position:relative;padding-right:30px}
         <input type="text" id="inLivePass" maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="例：合言葉">
       </label>
       <label class="chk"><input type="checkbox" id="chkMic">声も届ける（マイクを使う）</label>
+      <label class="field">視聴用のリンク<input type="text" id="liveUrl" readonly aria-label="視聴用のリンク"></label>
+      <div class="row"><button type="button" id="liveShare">リンクを送る</button><button type="button" id="liveCopy">コピー</button></div>
       <div class="row big"><button type="button" class="primary" id="liveStart">配信を始める</button></div>
       <div id="liveOn" class="hidden">
         <div class="livestat"><span class="dot"></span><span id="liveStatus"></span><span class="lc">視聴 <b id="liveCount">0</b>人</span></div>
-        <input type="text" id="liveUrl" readonly aria-label="視聴用のリンク">
-        <div class="row"><button type="button" class="primary" id="liveShare">リンクを送る</button><button type="button" id="liveCopy">コピー</button></div>
         <label class="chk" id="micMuteRow"><input type="checkbox" id="chkMicMute">マイクをミュート</label>
         <div class="row"><button type="button" class="danger" id="liveStop">配信を止める</button></div>
       </div>
       <p class="note" data-guide="live-note">視聴は3人程度まで。配信中は Safari をこの画面のまま開いておいてください（ほかのアプリに切り替えると、映像と声が止まります）。</p>
       <div class="row"><button type="button" id="liveNewId">新しいリンクにする</button></div>
+
+      <h3 class="calh">配信予定</h3>
+      <div id="calOut"><button type="button" class="wide" id="calLogin" disabled>Google でログインして予定を作る</button></div>
+      <div id="calIn" class="hidden">
+        <div class="calwho"><span id="calUser"></span><button type="button" class="linkbtn" id="calLogout">ログアウト</button></div>
+        <div id="calList"></div>
+        <div class="calform">
+          <div class="calrow"><input type="date" id="calDate" aria-label="日付"><input type="time" id="calTime" aria-label="開始時刻"></div>
+          <input type="text" id="calTitle" maxlength="40" placeholder="内容（例：数学）" aria-label="内容">
+          <div class="calrow"><input type="number" id="calN" min="0" max="999" inputmode="numeric" placeholder="問題数" aria-label="問題数"><input type="text" id="calMemo" maxlength="80" placeholder="メモ" aria-label="メモ"></div>
+          <div class="row"><button type="button" class="primary" id="calSave">予定を追加</button><button type="button" class="hidden" id="calCancel">やめる</button></div>
+        </div>
+      </div>
+      <p class="note" id="calMsg"></p>
     </section>
 
     <section class="pane" id="p-text">
@@ -1225,8 +1268,7 @@ function liveId() {
   return L.id;
 }
 function watchUrl() {
-  const q = location.search.match(/[?&]sig=[^&]*/);
-  return location.origin + location.pathname + (q ? '?' + q[0].slice(1) : '') + '#watch=' + liveId();
+  return location.origin + location.pathname + location.search + '#watch=' + liveId();   // テスト用の ?sig= なども引き継ぐ
 }
 function liveSnapshot() {
   const { style, timer, counter, cam, texts, images } = S;
@@ -1272,7 +1314,7 @@ function liveUI(state, text) {
   $('#liveStatus').textContent = text || (state === 'on' ? '配信中' : state === 'wait' ? '準備中…' : '');
   $('#liveCount').textContent = live.viewers.size;
   $('#liveBadgeN').textContent = live.viewers.size;
-  $('#liveUrl').value = state === 'off' ? '' : watchUrl();
+  $('#liveUrl').value = watchUrl();
   $('#chkMicMute').checked = !!(live.mic && !live.mic.enabled);
   $('#micMuteRow').classList.toggle('hidden', !live.mic);
   $('#chkMic').checked = S.live.mic; $('#chkMic').disabled = state !== 'off';
@@ -1366,6 +1408,7 @@ setInterval(() => {
 }, 3000);
 
 $('#liveBtn').addEventListener('click', () => {
+  calAuth().catch(() => {});
   $$('.tab').forEach(x => x.classList.remove('active'));
   $$('.pane').forEach(p => p.classList.toggle('active', p.id === 'p-live'));
   panel.classList.remove('min'); $('#minBtn').textContent = '▾';
@@ -1386,7 +1429,8 @@ $('#liveShare').addEventListener('click', async () => {
 $('#liveNewId').addEventListener('click', () => {
   if (live.peer) { toast('配信を止めてから押してください'); return; }
   if (!confirm('新しいリンクにしますか？前に送ったリンクでは見られなくなります。')) return;
-  writeJSON(LKEY, { id: newLiveId() }); toast('新しいリンクにしました');
+  writeJSON(LKEY, { id: newLiveId() }); toast('新しいリンクにしました'); liveUI(live.state);
+  if (CAL.user && CAL.events.length) calCommit(CAL.events, '予定を新しいリンクに合わせました');
 });
 /* ほかのアプリから戻ったとき、待ち合わせサーバーとの接続が切れていたらつなぎ直す */
 document.addEventListener('visibilitychange', () => {
@@ -1405,6 +1449,7 @@ function startViewer() {
     const pw = $('#watchPass').value;
     if (!normPass(pw)) { $('#watchPass').focus(); return; }
     VW.pass = pw; VW.blocked = false;
+    viewerSchedule();
     $('#watchPass').classList.add('hidden');
     camMsg('配信につないでいます…', false);
     if (!VW.peer) viewerConnect(); else viewerTry();
@@ -1445,11 +1490,16 @@ function viewerConnect() {
     });
     call.on('close', () => viewerWait('配信が止まりました。再開すると自動でつながります'));
   });
-  peer.on('disconnected', () => { if (!peer.destroyed) setTimeout(() => peer.reconnect(), 2000); });
+  peer.on('disconnected', () => setTimeout(() => { if (VW.peer === peer && !peer.destroyed && peer.disconnected) peer.reconnect(); }, 2000));
   peer.on('error', e => {
     if (e.type === 'peer-unavailable') viewerWait('配信を待っています…\n始まると自動でつながります');
-    else if (e.type === 'network' || e.type === 'server-error' || e.type === 'socket-error' || e.type === 'socket-closed')
-      camMsg('待ち合わせサーバーにつながりません。通信を確認してください', false);
+    else if (e.type === 'network' || e.type === 'server-error' || e.type === 'socket-error' || e.type === 'socket-closed') {
+      if (!VW.blocked) camMsg('待ち合わせサーバーにつながりません。つなぎ直しています…', false);
+      setTimeout(() => {                             // 5秒おきに、待ち合わせサーバーへのつなぎ直しを試す
+        if (VW.peer !== peer || VW.blocked) return;
+        if (peer.destroyed) viewerConnect(); else if (peer.disconnected) peer.reconnect();
+      }, 5000);
+    }
   });
 }
 function viewerTry() {
@@ -1473,6 +1523,7 @@ function viewerData(msg) {
     VW.blocked = true;
     const P = readJSON(PKEY) || {}; delete P[WATCH]; writeJSON(PKEY, P);
     $('#watchPass').value = '';
+    $('#schedBox').classList.add('hidden');
     viewerAsk('パスワードが違います'); $('#watchPass').focus(); return;
   }
   if (msg.t === 'welcome') { const P = readJSON(PKEY) || {}; P[WATCH] = VW.pass; writeJSON(PKEY, P); return; }
@@ -1495,6 +1546,229 @@ function viewerData(msg) {
   imgEls.forEach((r, id) => { if (!S.images.some(m => m.id === id)) { r.el.remove(); imgEls.delete(id); } });
   S.images.forEach(m => applyImage(m));
 }
+
+/* ---------- 配信予定（Firebase） ----------
+   予定は Firestore の calendars/{calId} に置く。calId は「視聴用リンクの番号＋視聴パスワード」から作るので、
+   パスワードを知らない人は予定を探せない。書き込めるのは Google でログインした配信者本人だけ（ルールは dev/firebase/firestore.rules）。
+   読み書きは REST で直接行い、Firebase の部品はログインのためだけに、必要になったときに読み込む。 */
+const FB_EMU = /[?&]fb=emu\b/.test(location.search);   // テスト用：手元の Firebase エミュレーターを使う
+const FB = {
+  apiKey: 'AIzaSyCaWCjoeOBMGcHR-JuBfRI9rdHxjAiMvlI',
+  authDomain: 'hand-cam-timer.firebaseapp.com',
+  projectId: FB_EMU ? 'demo-hct' : 'hand-cam-timer',
+  storageBucket: 'hand-cam-timer.firebasestorage.app',
+  messagingSenderId: '209472770896',
+  appId: '1:209472770896:web:c0e348233ec9b3dd96d255'
+};
+const FS_BASE = (FB_EMU ? 'http://127.0.0.1:8080' : 'https://firestore.googleapis.com') +
+  `/v1/projects/${FB.projectId}/databases/(default)/documents`;
+const CAL_MAX = 60;
+async function sha256hex(t) {
+  const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t));
+  return Array.from(new Uint8Array(b), x => x.toString(16).padStart(2, '0')).join('');
+}
+const calIdFor = async (id, pass) => 'cal-' + (await sha256hex(id + '\n' + normPass(pass))).slice(0, 40);
+/* Firestore の値の形との変換 */
+function fsEnc(v) {
+  if (v === null || v === undefined) return { nullValue: null };
+  if (v instanceof Date) return { timestampValue: v.toISOString() };
+  if (typeof v === 'string') return { stringValue: v };
+  if (typeof v === 'boolean') return { booleanValue: v };
+  if (typeof v === 'number') return Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v };
+  if (Array.isArray(v)) return { arrayValue: { values: v.map(fsEnc) } };
+  return { mapValue: { fields: Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fsEnc(x)])) } };
+}
+function fsDec(f) {
+  if (!f) return null;
+  if ('stringValue' in f) return f.stringValue;
+  if ('integerValue' in f) return +f.integerValue;
+  if ('doubleValue' in f) return f.doubleValue;
+  if ('booleanValue' in f) return f.booleanValue;
+  if ('timestampValue' in f) return f.timestampValue;
+  if ('arrayValue' in f) return (f.arrayValue.values || []).map(fsDec);
+  if ('mapValue' in f) return Object.fromEntries(Object.entries(f.mapValue.fields || {}).map(([k, x]) => [k, fsDec(x)]));
+  return null;
+}
+async function fsReq(method, path, token, data) {
+  const r = await fetch(`${FS_BASE}/${path}`, {
+    method, headers: Object.assign({ 'Content-Type': 'application/json' }, token ? { Authorization: 'Bearer ' + token } : {}),
+    body: data ? JSON.stringify({ fields: fsEnc(data).mapValue.fields }) : undefined
+  });
+  if (method === 'GET' && r.status === 404) return null;
+  if (!r.ok) { const e = new Error('Firestore ' + r.status); e.status = r.status; throw e; }
+  if (method !== 'GET') return true;
+  const j = await r.json(); return fsDec({ mapValue: { fields: j.fields || {} } });
+}
+const fsGet = (path, token) => fsReq('GET', path, token);
+const fsSet = (path, data, token) => fsReq('PATCH', path, token, data);
+const fsDel = (path, token) => fsReq('DELETE', path, token);
+
+/* 予定の表示用 */
+const WD = ['日', '月', '火', '水', '木', '金', '土'];
+const evTime = e => new Date(`${e.date}T${e.time || '00:00'}:00`).getTime();
+function evWhen(e) {
+  const d = new Date(evTime(e));
+  if (isNaN(d)) return e.date || '';
+  return `${d.getMonth() + 1}/${d.getDate()}（${WD[d.getDay()]}）` + (e.time ? ` ${e.time}〜` : '');
+}
+const evWhat = e => [e.title, e.n ? `${e.n}問` : ''].filter(Boolean).join(' ');
+const sortEv = list => list.slice().sort((a, b) => evTime(a) - evTime(b));
+const upcoming = list => sortEv(list).filter(e => evTime(e) > Date.now() - 3 * 3600000);   // 始まって3時間までは「今の予定」として残す
+
+/* ---- 配信者：ログインと予定の編集 ---- */
+const CAL = { auth: null, loading: null, user: null, events: [], own: null, editing: null, busy: false };
+function loadScript(src) {
+  return new Promise((res, rej) => { const el = document.createElement('script'); el.src = src; el.onload = res; el.onerror = rej; document.head.appendChild(el); });
+}
+function calAuth() {                                   // ログインの部品を読み込む（配信画面を開いたときに先に読んでおく）
+  if (!CAL.loading) CAL.loading = (async () => {
+    await loadScript('vendor/firebase-app-compat.js');
+    await loadScript('vendor/firebase-auth-compat.js');
+    firebase.initializeApp(FB);
+    const auth = firebase.auth();
+    if (FB_EMU) auth.useEmulator('http://127.0.0.1:9099', { disableWarnings: true });
+    await new Promise(r => { const u = auth.onAuthStateChanged(() => { u(); r(); }); });
+    auth.onAuthStateChanged(u => calOnUser(u));
+    CAL.auth = auth;
+    calUI();
+    calOnUser(auth.currentUser);
+    if (FB_EMU) window.__calTestLogin = (sub, email, name) =>   // テスト専用：エミュレーターで Google ログインした扱いにする
+      auth.signInWithCredential(firebase.auth.GoogleAuthProvider.credential(JSON.stringify({ sub, email, name, email_verified: true })));
+    return auth;
+  })().catch(e => { CAL.loading = null; calMsg('ログインの準備ができませんでした。通信を確認してください'); throw e; });
+  return CAL.loading;
+}
+const calMsg = t => { $('#calMsg').textContent = t || ''; };
+const calToken = () => CAL.user.getIdToken();
+function calUI() {
+  const inn = !!CAL.user;
+  $('#calOut').classList.toggle('hidden', inn);
+  $('#calIn').classList.toggle('hidden', !inn);
+  $('#calLogin').disabled = !CAL.auth;
+  if (inn) $('#calUser').textContent = (CAL.user.displayName || CAL.user.email || 'ログイン中') + ' でログイン中';
+  const list = $('#calList'); list.textContent = '';
+  const evs = sortEv(CAL.events);
+  if (inn && !evs.length) { const p = document.createElement('p'); p.className = 'note'; p.textContent = 'まだ予定はありません。'; list.appendChild(p); }
+  evs.forEach(e => {
+    const row = document.createElement('div'); row.className = 'calitem' + (evTime(e) < Date.now() - 3 * 3600000 ? ' past' : '');
+    row.innerHTML = '<div class="when"></div><div class="what"></div><div class="memo"></div><div class="acts"><button type="button" data-a="edit">変更</button><button type="button" class="danger" data-a="del">削除</button></div>';
+    row.querySelector('.when').textContent = evWhen(e);
+    row.querySelector('.what').textContent = evWhat(e);
+    row.querySelector('.memo').textContent = e.memo || '';
+    row.querySelector('[data-a=edit]').addEventListener('click', () => calEdit(e));
+    row.querySelector('[data-a=del]').addEventListener('click', () => {
+      if (confirm(`${evWhen(e)} の予定を削除しますか？`)) calCommit(CAL.events.filter(x => x.id !== e.id), '削除しました');
+    });
+    list.appendChild(row);
+  });
+  $('#calSave').textContent = CAL.editing ? '変更を保存' : '予定を追加';
+  $('#calCancel').classList.toggle('hidden', !CAL.editing);
+  $('#calSave').disabled = CAL.busy;
+}
+function calEdit(e) {
+  CAL.editing = e ? e.id : null;
+  $('#calDate').value = e ? e.date : ''; $('#calTime').value = e ? e.time : '';
+  $('#calTitle').value = e ? e.title : ''; $('#calN').value = e && e.n ? e.n : ''; $('#calMemo').value = e ? e.memo : '';
+  calUI();
+  if (e) $('#calDate').scrollIntoView({ block: 'center' });
+}
+async function calOnUser(u) {
+  if ((u && u.uid) === (CAL.user && CAL.user.uid)) return;
+  CAL.user = u || null; CAL.events = []; CAL.own = null; calEdit(null); calMsg('');
+  if (!u) return;
+  calMsg('予定を読み込んでいます…'); CAL.busy = true; calUI();
+  try {
+    const token = await calToken();
+    const own = await fsGet('owners/' + u.uid, token);
+    CAL.own = own;
+    // 別のスマホで使っていた視聴用リンクがあれば引き継ぐ（スマホを替えても同じリンクで見てもらえる）
+    if (own && own.liveId && own.liveId !== liveId() && !live.peer &&
+        confirm('前に使っていた視聴用リンクと予定を、このスマホに引き継ぎますか？\n（引き継ぐと、前に送ったリンクのままで見てもらえます）')) {
+      writeJSON(LKEY, { id: own.liveId });
+      if (own.pass) { S.live.pass = own.pass; save(); }
+      liveUI(live.state);
+    }
+    let doc = null;
+    if (normPass(S.live.pass)) doc = await fsGet('calendars/' + await calIdFor(liveId(), S.live.pass));
+    if (!doc && own && own.calId) doc = await fsGet('calendars/' + own.calId);   // パスワードを変えた後など
+    CAL.events = (doc && Array.isArray(doc.events)) ? doc.events : [];
+    calMsg('');
+  } catch (e) { calMsg('予定を読み込めませんでした（' + (e.status || e.message) + '）'); }
+  CAL.busy = false; calUI();
+}
+/* 予定をまとめて保存する。パスワードやリンクを変えていたら、新しい置き場所へ移し、古いほうは消す */
+async function calCommit(events, done) {
+  if (!CAL.user || CAL.busy) return false;
+  if (!normPass(S.live.pass)) { calMsg('先に、上の「視聴パスワード」を決めてください'); $('#inLivePass').focus(); return false; }
+  CAL.busy = true; calUI(); calMsg('保存しています…');
+  try {
+    const keep = sortEv(events).filter(e => evTime(e) > Date.now() - 7 * 86400000).slice(-CAL_MAX);   // 1週間より前の予定は消す
+    const token = await calToken(), uid = CAL.user.uid;
+    const id = await calIdFor(liveId(), S.live.pass);
+    await fsSet('calendars/' + id, { owner: uid, events: keep, updatedAt: new Date() }, token);
+    if (CAL.own && CAL.own.calId && CAL.own.calId !== id) { try { await fsDel('calendars/' + CAL.own.calId, token); } catch (_) {} }
+    CAL.own = { liveId: liveId(), pass: S.live.pass, calId: id };
+    await fsSet('owners/' + uid, CAL.own, token);
+    CAL.events = keep;
+    calMsg(done || '保存しました');
+    setTimeout(() => { if ($('#calMsg').textContent === (done || '保存しました')) calMsg(''); }, 2500);
+    return true;
+  } catch (e) {
+    calMsg('保存できませんでした（' + (e.status || e.message) + '）。通信を確認して、もう一度押してください');
+    return false;
+  } finally { CAL.busy = false; calUI(); }
+}
+$('#calLogin').addEventListener('click', async () => {
+  if (!CAL.auth) { calMsg('準備中です。少し待ってからもう一度押してください'); calAuth(); return; }
+  calMsg('');
+  try { await CAL.auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()); }
+  catch (e) {
+    if (e.code === 'auth/popup-closed-by-user' || e.code === 'auth/cancelled-popup-request') return;
+    if (e.code === 'auth/popup-blocked') calMsg('ログイン画面が開けませんでした。もう一度押してください');
+    else calMsg('ログインできませんでした（' + (e.code || e.message) + '）');
+  }
+});
+$('#calLogout').addEventListener('click', () => { if (CAL.auth && confirm('ログアウトしますか？（予定は消えません）')) CAL.auth.signOut(); });
+$('#calSave').addEventListener('click', async () => {
+  const date = $('#calDate').value, time = $('#calTime').value, title = $('#calTitle').value.trim();
+  const n = Math.max(0, Math.min(999, Math.floor(+$('#calN').value || 0))), memo = $('#calMemo').value.trim();
+  if (!date) { calMsg('日付を入れてください'); $('#calDate').focus(); return; }
+  if (!title) { calMsg('内容を入れてください'); $('#calTitle').focus(); return; }
+  const ev = { id: CAL.editing || 'e' + Date.now().toString(36), date, time, title, n, memo };
+  const rest = CAL.events.filter(x => x.id !== ev.id);
+  if (!CAL.editing && rest.length >= CAL_MAX) { calMsg(`予定は${CAL_MAX}件までです`); return; }
+  if (await calCommit(rest.concat(ev), CAL.editing ? '変更しました' : '追加しました')) calEdit(null);
+});
+$('#calCancel').addEventListener('click', () => calEdit(null));
+/* パスワードを変えたら、予定も新しいパスワードで見られる場所へ移す */
+let calMoveTimer = 0;
+$('#inLivePass').addEventListener('input', () => {
+  clearTimeout(calMoveTimer);
+  calMoveTimer = setTimeout(() => { if (CAL.user && CAL.events.length && normPass(S.live.pass)) calCommit(CAL.events, '予定を新しいパスワードに合わせました'); }, 1500);
+});
+
+/* ---- 視聴者：予定を見る ---- */
+async function viewerSchedule() {
+  const box = $('#schedBox');
+  if (!VW.pass) { box.classList.add('hidden'); return; }
+  let doc = null;
+  try { doc = await fsGet('calendars/' + await calIdFor(WATCH, VW.pass)); } catch (_) { return; }
+  const list = upcoming(doc && Array.isArray(doc.events) ? doc.events : []).slice(0, 5);
+  const ul = $('#schedList'); ul.textContent = '';
+  if (!list.length) {
+    const li = document.createElement('li'); li.className = 'none'; li.textContent = '予定はまだありません'; ul.appendChild(li);
+  }
+  list.forEach((e, i) => {
+    const li = document.createElement('li'); if (i === 0) li.className = 'next';
+    li.innerHTML = '<span class="when"></span><span class="what"></span><span class="memo"></span>';
+    li.querySelector('.when').textContent = evWhen(e);
+    li.querySelector('.what').textContent = evWhat(e);
+    li.querySelector('.memo').textContent = e.memo || '';
+    ul.appendChild(li);
+  });
+  box.classList.remove('hidden');
+}
+setInterval(() => { if (WATCH && VW.pass && !$('#camMsg').classList.contains('hidden')) viewerSchedule(); }, 60000);
 
 /* ---------- 起動 ---------- */
 applyStyle(); applyVideo(); render();
