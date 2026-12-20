@@ -53,6 +53,9 @@ body:not(.edit) #counter.notap{pointer-events:none}
 #counterSub:empty{display:none}
 #counter.flash{animation:blink 1s steps(1,end) 5}
 .imgov{z-index:10}
+.textov{z-index:15;text-align:center;line-height:1.2;white-space:pre}
+body:not(.edit) .textov{pointer-events:none}
+body:not(.edit) .textov.empty{display:none}
 .imgov img{display:block;width:100%;height:auto;pointer-events:none;-webkit-user-drag:none}
 #camMsg{position:absolute;inset:0;z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:center;
   gap:16px;padding:24px;text-align:center;background:#111;font-size:15px;line-height:1.6}
@@ -82,7 +85,7 @@ body.edit #panel{display:flex}
 .phead{padding:6px 8px 6px;border-bottom:1px solid rgba(255,255,255,.1)}
 .pbar{display:flex;align-items:center;gap:6px;margin-bottom:4px}
 .ptitle{flex:1;font-size:13px;color:#99a;padding-left:6px}
-.tabs{display:grid;grid-template-columns:repeat(6,1fr);gap:2px}
+.tabs{display:grid;grid-template-columns:repeat(7,auto);justify-content:space-between;gap:0}
 #panel.min .tabs{display:none}
 .tab{border:none;background:transparent;color:#aab;font:inherit;font-size:13px;padding:8px 0;border-radius:8px;white-space:nowrap}
 .tab.active{background:rgba(255,255,255,.15);color:#fff;font-weight:700}
@@ -102,7 +105,7 @@ body.edit #panel{display:flex}
 .field{display:block;margin:12px 0;font-size:14px;color:#ccd}
 .field output{color:#fff;font-weight:700;margin-left:4px}
 .field select,.field input[type=text],.field input[type=range]{display:block;width:100%;margin-top:6px}
-select,input[type=text],input[type=number]{font-family:inherit;font-size:16px;color:#fff;background:#2b2e38;
+select,input[type=text],input[type=number],textarea{font-family:inherit;font-size:16px;color:#fff;background:#2b2e38;
   border:1px solid #4a4e5c;border-radius:8px;padding:8px;-webkit-user-select:text;user-select:text}
 input[type=range]{accent-color:var(--accent);height:28px}
 .chk{display:flex;align-items:center;gap:10px;margin:10px 0;font-size:14px;line-height:1.4}
@@ -122,6 +125,17 @@ input[type=color]{width:100%;height:40px;border:1px solid #4a4e5c;border-radius:
 .posgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:6px}
 .pbody .posgrid button{padding:9px 4px;font-size:14px}
 .note{font-size:13px;color:#99a;line-height:1.6;margin:8px 0}
+.pbody button.wide{display:block;width:100%;padding:12px;font-size:16px}
+.textrow{padding:12px 0;border-top:1px solid rgba(255,255,255,.1);margin-top:12px}
+.textrow textarea{display:block;width:100%;resize:vertical;line-height:1.4}
+.textrow .ctl{display:block;font-size:13px;color:#aab;margin:10px 0 0}
+.textrow .ctl input{display:block;width:100%}
+.trow2{display:flex;align-items:center;gap:14px;margin:6px 0}
+.tcolor{display:flex;align-items:center;gap:8px;font-size:13px;color:#aab}
+.tcolor input[type=color]{width:52px;height:34px}
+.trow2 .chk{margin:0}
+.textrow .acts{display:flex;gap:8px;margin-top:8px}
+.pbody .textrow .acts button{flex:1;padding:8px;font-size:14px}
 .note:empty,.note.na{display:none}
 .filebtn{display:block;text-align:center;font-size:16px;font-weight:700;padding:12px;border-radius:10px;
   background:var(--accent);color:#001018;position:relative;overflow:hidden}
@@ -167,6 +181,7 @@ p[data-guide],li[data-guide]{position:relative;padding-right:30px}
 <div id="stage">
   <video id="video" playsinline autoplay muted></video>
   <div id="images"></div>
+  <div id="texts"></div>
   <div id="timer" class="overlay"><span id="timerLabel"></span><span id="timerText">25:00</span></div>
   <div id="counter" class="overlay"><span id="counterText">第1問 / 全20問</span><span id="counterSub"></span></div>
   <div id="camMsg" class="hidden">
@@ -194,6 +209,7 @@ p[data-guide],li[data-guide]{position:relative;padding-right:30px}
       <button class="tab active" type="button" data-pane="p-timer">タイマー</button>
       <button class="tab" type="button" data-pane="p-count">問題数</button>
       <button class="tab" type="button" data-pane="p-style">見た目</button>
+      <button class="tab" type="button" data-pane="p-text">文字</button>
       <button class="tab" type="button" data-pane="p-image">画像</button>
       <button class="tab" type="button" data-pane="p-cam">カメラ</button>
       <button class="tab" type="button" data-pane="p-help">使い方</button>
@@ -304,6 +320,11 @@ p[data-guide],li[data-guide]{position:relative;padding-right:30px}
       <div id="imgList"></div>
     </section>
 
+    <section class="pane" id="p-text">
+      <button type="button" class="primary wide" id="textAdd">＋ 文字を追加</button>
+      <div id="textList"></div>
+    </section>
+
     <section class="pane" id="p-cam">
       <div class="seg" id="facingSeg">
         <button type="button" data-v="environment">外カメラ</button>
@@ -393,7 +414,8 @@ const DEFAULTS = {
              eta: true, etaFmt: 'eta', paceMode: 'auto', paceMin: 5 },
   cam: { facing: 'environment', deviceId: '', fit: 'cover', zoom: 1, flipX: false, flipY: false },
   ui: { hideGear: false, seenHint: false, hiddenGuides: [] },
-  images: []
+  images: [],
+  texts: []
 };
 function merge(def, obj) {
   const out = {};
@@ -422,7 +444,7 @@ const saveC = () => writeJSON(CKEY, C);
 /* ---------- 要素 ---------- */
 const stage = $('#stage'), video = $('#video'), timerEl = $('#timer'), timerText = $('#timerText'),
       timerLabel = $('#timerLabel'), imagesLayer = $('#images'), panel = $('#panel'),
-      counterEl = $('#counter'), counterText = $('#counterText');
+      counterEl = $('#counter'), counterText = $('#counterText'), textsLayer = $('#texts');
 
 let toastTimer = 0;
 function toast(msg, ms = 2500) {
@@ -502,14 +524,14 @@ function outlineShadow(c) {
   return [`${d} 0`, `${n} 0`, `0 ${d}`, `0 ${n}`, `${d} ${d}`, `${n} ${n}`, `${d} ${n}`, `${n} ${d}`]
     .map(p => `${p} 0 ${c}`).join(',');
 }
-function applyLook(el, size, x, y) {
+function applyLook(el, size, x, y, color, bg = true) {
   const st = S.style;
   el.style.fontFamily = st.font === 'system' ? JP_FALLBACK : `"${st.font}",${JP_FALLBACK}`;
   el.style.fontWeight = st.weight;
   el.style.fontSize = size + 'vmin';
-  el.style.color = st.color;
+  el.style.color = color || st.color;
   el.style.textShadow = st.outline ? outlineShadow(st.outlineColor) : 'none';
-  const hasBg = st.bgAlpha > 0;
+  const hasBg = bg && st.bgAlpha > 0;
   el.style.background = hasBg ? hexToRgba(st.bg, st.bgAlpha / 100) : 'transparent';
   el.style.padding = hasBg ? '.1em .32em' : '0';
   el.style.borderRadius = '.16em';
@@ -529,6 +551,7 @@ function place(el, x, y) {
 function relayout() {
   applyStyle();
   S.images.forEach(m => applyImage(m));
+  S.texts.forEach(m => applyText(m));
 }
 window.addEventListener('resize', relayout);
 if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', relayout);
@@ -832,6 +855,69 @@ async function initImages() {
   S.images = keep; save(); renderImgList();
 }
 
+
+/* ---------- テキストボックス（設定に保存） ---------- */
+const textEls = new Map();
+function applyText(m) {
+  const el = textEls.get(m.id); if (!el) return;
+  el.textContent = m.text || ' ';
+  el.classList.toggle('empty', !(m.text || '').trim());   // 空のものは配信中に出さない
+  applyLook(el, m.size, m.x, m.y, m.color, m.bg);
+}
+function mountText(m) {
+  const el = document.createElement('div'); el.className = 'overlay textov';
+  textsLayer.appendChild(el); textEls.set(m.id, el);
+  applyText(m);
+  makeDraggable(el, () => ({ x: m.x, y: m.y }), (x, y) => { m.x = x; m.y = y; el.style.left = x + '%'; el.style.top = y + '%'; }, null,
+    () => { fitInside(el, m); applyText(m); save(); });
+}
+function renderTexts() {
+  textsLayer.textContent = ''; textEls.clear();
+  S.texts.forEach(mountText);
+  renderTextList();
+}
+function renderTextList() {
+  const list = $('#textList'); list.textContent = '';
+  if (!S.texts.length) {
+    const p = document.createElement('p'); p.className = 'note'; p.textContent = 'まだ文字はありません。'; list.appendChild(p); return;
+  }
+  S.texts.forEach((m, i) => {
+    const row = document.createElement('div'); row.className = 'textrow';
+    row.innerHTML = `<textarea rows="2" maxlength="200" placeholder="表示する文字（改行もできます）"></textarea>
+      <label class="ctl">大きさ <input type="range" min="2" max="30" step="0.5" data-k="size"></label>
+      <div class="trow2">
+        <label class="tcolor">文字の色<input type="color" data-k="color"></label>
+        <label class="chk"><input type="checkbox" data-k="bg">背景をつける</label>
+      </div>
+      <div class="acts"><button type="button" data-a="center">中央へ</button><button type="button" class="danger" data-a="del">削除</button></div>`;
+    const ta = row.querySelector('textarea');
+    ta.value = m.text;
+    ta.addEventListener('input', () => { m.text = ta.value; applyText(m); save(); });
+    const rg = row.querySelector('[data-k=size]');
+    rg.value = m.size;
+    rg.addEventListener('input', () => { m.size = +rg.value; applyText(m); save(); });
+    const cl = row.querySelector('[data-k=color]');
+    cl.value = m.color;
+    cl.addEventListener('input', () => { m.color = cl.value; applyText(m); save(); });
+    const bg = row.querySelector('[data-k=bg]');
+    bg.checked = m.bg;
+    bg.addEventListener('change', () => { m.bg = bg.checked; applyText(m); save(); });
+    row.querySelector('[data-a=center]').addEventListener('click', () => { m.x = 50; m.y = 50; applyText(m); save(); });
+    row.querySelector('[data-a=del]').addEventListener('click', () => {
+      S.texts = S.texts.filter(x => x !== m); save(); renderTexts();
+    });
+    list.appendChild(row);
+  });
+}
+$('#textAdd').addEventListener('click', () => {
+  const n = S.texts.length;
+  const m = { id: 'txt' + Date.now().toString(36), text: '', size: 6, color: S.style.color, bg: true,
+              x: 50, y: [38, 33, 43, 28][n % 4] };   // 設定パネルに隠れない高さに置く
+  S.texts.push(m); save(); renderTexts();
+  const tas = $$('#textList textarea'); const ta = tas[tas.length - 1];
+  if (ta) { ta.focus(); ta.scrollIntoView({ block: 'center' }); }
+});
+
 /* ---------- カメラ ---------- */
 let stream = null, camBusy = false;
 function camMsg(text, showBtn = true) {
@@ -1020,10 +1106,10 @@ $$('#fitSeg button').forEach(b => b.addEventListener('click', () => { S.cam.fit 
 $('#rZoom').addEventListener('input', e => { S.cam.zoom = +e.target.value; $('#oZoom').textContent = S.cam.zoom.toFixed(2) + '倍'; save(); applyVideo(); });
 
 $('#resetAll').addEventListener('click', () => {
-  if (!confirm('タイマー・問題数・見た目・カメラ・画像の設定をすべて初期状態に戻しますか？')) return;
+  if (!confirm('タイマー・問題数・見た目・文字・カメラ・画像の設定をすべて初期状態に戻しますか？')) return;
   [...S.images].forEach(removeImage);
   S = merge(DEFAULTS, {}); S.ui.seenHint = true; save(); resetTimer(); C = { n: 1, marks: [], doneAt: 0 }; saveC();
-  applyStyle(); applyVideo(); syncUI(); applyGuides(); startCamera();
+  applyStyle(); applyVideo(); syncUI(); applyGuides(); renderTexts(); startCamera();
 });
 
 /* ---------- ガイド文（×で個別に、「証拠隠滅」でまとめて消す） ---------- */
@@ -1075,6 +1161,7 @@ $('#unwipeBtn').addEventListener('click', () => { S.ui.hiddenGuides = []; save()
 applyGuides();
 applyStyle(); applyVideo(); syncUI(); render();
 initImages();
+renderTexts();
 startCamera();
 keepAwake();
 if (firstVisit) { save(); openPanel(); }
