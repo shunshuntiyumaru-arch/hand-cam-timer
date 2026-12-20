@@ -70,8 +70,12 @@ async def main():
         await pg.evaluate("document.fonts.ready")
         ff = await pg.evaluate("getComputedStyle(document.getElementById('timer')).fontFamily")
         check("font applied", "DotGothic16" in ff, ff)
+        # document.fonts.check() は使わない。Google Fonts は数字を含む区切りファイルを重ねて配るため、
+        # 表示に使われない側が未読込のまま残り、ずっと false になる（スタイルシート到着前は逆に true になる）。
+        # 代わりに「DotGothic16 のフォントファイルが実際に1つ以上読み込まれたか」を見る。
         try:
-            await pg.wait_for_function("document.fonts.check('40px DotGothic16', '0123')", timeout=8000); loaded=True
+            await pg.wait_for_function("""() => [...document.fonts].some(f =>
+                f.family.replace(/["']/g, '') === 'DotGothic16' && f.status === 'loaded')""", timeout=15000); loaded=True
         except Exception:
             loaded=False
         check("DotGothic16 loaded", loaded)
