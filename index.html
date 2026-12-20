@@ -44,6 +44,13 @@ body:not(.edit) #timer.notap{pointer-events:none}
 #counter{z-index:21;text-align:center;line-height:1.1;white-space:nowrap;
   font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1}
 body:not(.edit) #counter.notap{pointer-events:none}
+/* タップ判定を文字の外側16pxまで広げる（見た目は変わらない） */
+#counter::before,#timer::before{content:"";position:absolute;inset:-16px}
+@keyframes bump{0%{scale:1}35%{scale:1.1}100%{scale:1}}
+#counter.bump,#timer.bump{animation:bump .22s ease-out}
+#counterText,#counterSub{display:block}
+#counterSub{font-size:.5em;margin-top:.2em}
+#counterSub:empty{display:none}
 #counter.flash{animation:blink 1s steps(1,end) 5}
 .imgov{z-index:10}
 .imgov img{display:block;width:100%;height:auto;pointer-events:none;-webkit-user-drag:none}
@@ -140,7 +147,7 @@ input[type=color]{width:100%;height:40px;border:1px solid #4a4e5c;border-radius:
   <video id="video" playsinline autoplay muted></video>
   <div id="images"></div>
   <div id="timer" class="overlay"><span id="timerLabel"></span><span id="timerText">25:00</span></div>
-  <div id="counter" class="overlay"><span id="counterText">第1問 / 全20問</span></div>
+  <div id="counter" class="overlay"><span id="counterText">第1問 / 全20問</span><span id="counterSub"></span></div>
   <div id="camMsg" class="hidden">
     <div id="camMsgText">カメラを準備しています…</div>
     <button id="camStartBtn" type="button">カメラを開始</button>
@@ -219,6 +226,23 @@ input[type=color]{width:100%;height:40px;border:1px solid #4a4e5c;border-radius:
       <label class="chk"><input type="checkbox" id="chkCTap">配信中は問題数をタップで＋1、長押しで−1</label>
       <label class="chk"><input type="checkbox" id="chkCStop">全問終わったらタイマーを止める</label>
       <div class="row"><button type="button" id="cReset">1問目に戻す</button></div>
+
+      <h3>解き終わる時刻</h3>
+      <label class="chk"><input type="checkbox" id="chkEta">問題数の下に、解き終わる時刻の予想を表示する</label>
+      <label class="field">表示のしかた
+        <select id="selEtaFmt">
+          <option value="eta">終了予定 19:42</option>
+          <option value="left">あと 1時間12分</option>
+          <option value="both">終了予定 19:42（あと1時間12分）</option>
+        </select>
+      </label>
+      <div class="seg" id="paceSeg">
+        <button type="button" data-v="auto">実際のペースで計算</button>
+        <button type="button" data-v="fixed">1問の時間を固定</button>
+      </div>
+      <label class="field" id="paceLabel">1問あたりの目安（分）<input type="number" id="inPace" min="0.5" max="600" step="0.5" inputmode="decimal"></label>
+      <p class="note" id="paceInfo"></p>
+      <p class="note">計算には<b>タイマー（ストップウォッチかカウントダウン）の経過時間</b>を使います。休憩中はタイマーを一時停止すると、予想がずれにくくなります。タイマーが「現在時刻」のときは目安の時間で計算します。</p>
       <label class="field">大きさ<output id="oCSize"></output><input type="range" id="rCSize" min="3" max="30" step="0.5"></label>
       <div class="field">位置（画面上で指でドラッグしても動かせます）
         <div class="posgrid" id="cPosGrid">
@@ -338,7 +362,8 @@ const DEFAULTS = {
   timer: { mode: 'countdown', h: 0, m: 25, s: 0, overtime: false, blink: true, clockSec: false, tap: true, label: '' },
   style: { font: 'Noto Sans JP', weight: 700, size: 16, color: '#ffffff', outline: true, outlineColor: '#000000',
            bg: '#000000', bgAlpha: 35, x: 50, y: 12 },
-  counter: { show: true, total: 20, format: 'mon', tap: true, stopTimer: true, size: 8, x: 50, y: 25 },
+  counter: { show: true, total: 20, format: 'mon', tap: true, stopTimer: true, size: 8, x: 50, y: 25,
+             eta: true, etaFmt: 'eta', paceMode: 'auto', paceMin: 5 },
   cam: { facing: 'environment', deviceId: '', fit: 'cover', zoom: 1, flipX: false, flipY: false },
   ui: { hideGear: false, seenHint: false },
   images: []
@@ -359,7 +384,10 @@ const firstVisit = !savedS;
 let S = merge(DEFAULTS, savedS || {});
 let T = Object.assign({ running: false, startAt: 0, acc: 0 }, readJSON(TKEY) || {});
 const CKEY = 'hct-counter-v1';
-let C = Object.assign({ n: 1 }, readJSON(CKEY) || {});
+let C = Object.assign({ n: 1, marks: [], doneAt: 0 }, readJSON(CKEY) || {});
+if (!Array.isArray(C.marks)) C.marks = [];
+C.marks = C.marks.slice(0, Math.max(0, C.n - 1));
+while (C.marks.length < C.n - 1) C.marks.push(null);
 const save = () => writeJSON(KEY, S);
 const saveT = () => writeJSON(TKEY, T);
 const saveC = () => writeJSON(CKEY, C);
@@ -504,18 +532,20 @@ function makeDraggable(el, getPos, setPos, onTap, onEnd, onLong) {
   el.addEventListener('pointerdown', e => {
     if (!isEdit() && !onTap) return;
     e.preventDefault(); e.stopPropagation();
+    if (st && Date.now() - st.t < 3000) return;   // 2本目の指は無視（1本目のタップを優先）
     try { el.setPointerCapture(e.pointerId); } catch (_) {}
     const r = stage.getBoundingClientRect(), p = getPos();
-    st = { id: e.pointerId, sx: e.clientX, sy: e.clientY, px: p.x, py: p.y, w: r.width, h: r.height, t: Date.now(), moved: false, long: false, lt: 0 };
+    st = { id: e.pointerId, sx: e.clientX, sy: e.clientY, px: p.x, py: p.y, w: r.width, h: r.height, t: Date.now(), moved: false, long: false, lt: 0,
+           thr: isEdit() ? 8 : 24 };              // 配信中は指のブレを24pxまでタップとみなす
     if (!isEdit() && onLong) {
       const s0 = st;
-      st.lt = setTimeout(() => { if (st === s0 && !s0.moved) { s0.long = true; onLong(); } }, 650);
+      st.lt = setTimeout(() => { if (st === s0 && !s0.moved) { s0.long = true; onLong(); } }, 800);
     }
   });
   el.addEventListener('pointermove', e => {
     if (!st || e.pointerId !== st.id) return;
     const dx = e.clientX - st.sx, dy = e.clientY - st.sy;
-    if (!st.moved && Math.hypot(dx, dy) > 8) { st.moved = true; clearTimeout(st.lt); }
+    if (!st.moved && Math.hypot(dx, dy) > st.thr) { st.moved = true; clearTimeout(st.lt); }
     if (st.moved && isEdit()) {
       el.classList.add('dragging');
       setPos(clamp(st.px + dx / st.w * 100, 0, 100), clamp(st.py + dy / st.h * 100, 0, 100));
@@ -524,7 +554,8 @@ function makeDraggable(el, getPos, setPos, onTap, onEnd, onLong) {
   const end = cancel => e => {
     if (!st || e.pointerId !== st.id) return;
     clearTimeout(st.lt);
-    const tap = !cancel && !st.moved && !st.long && Date.now() - st.t < 600, moved = st.moved;
+    // 長押し機能がある要素は「長押しになる前に離したら全部タップ」（判定のすき間をなくす）
+    const tap = !cancel && !st.moved && !st.long && (onLong ? true : Date.now() - st.t < 800), moved = st.moved;
     el.classList.remove('dragging'); st = null;
     if (moved && isEdit() && onEnd) onEnd();
     if (tap && !isEdit() && onTap) onTap();
@@ -555,21 +586,83 @@ function renderCounter() {
   counterText.textContent = s;
   $('#cNow').textContent = s;
 }
+/* 作業時間（タイマーの経過時間）。「現在時刻」モードでは取れないので null */
+const workNow = () => S.timer.mode === 'clock' ? null : elapsed();
 function setCount(n) {
-  const t = cTotal(), prev = C.n;
-  C.n = clamp(Math.floor(n), 1, t + 1); saveC(); renderCounter();
+  const t = cTotal(), prev = C.n, nn = clamp(Math.floor(n), 1, t + 1);
+  if (nn > prev) { const w = workNow(); for (let i = prev; i < nn; i++) C.marks.push(w); }
+  C.marks.length = nn - 1;                      // marks[i] = (i+1)問目を解き終えた時点の作業時間
+  for (let i = 0; i < C.marks.length; i++) if (C.marks[i] === undefined) C.marks[i] = null;
+  C.n = nn;
+  if (C.n > t && prev <= t) C.doneAt = Date.now();
+  if (C.n <= t) C.doneAt = 0;
+  saveC(); renderCounter(); lastEta = ''; renderEta();
+  if (nn !== prev) { counterEl.classList.remove('bump'); void counterEl.offsetWidth; counterEl.classList.add('bump'); }
   if (C.n > t && prev <= t) {
     counterEl.classList.remove('flash'); void counterEl.offsetWidth; counterEl.classList.add('flash');
     if (S.counter.stopTimer && T.running && S.timer.mode !== 'clock') startPause();
   }
 }
+
+/* ---------- 解き終わる時刻の予想 ---------- */
+function hhmm(ts) {
+  const d = new Date(ts), now = new Date();
+  const days = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000);
+  return (days === 1 ? '翌' : days > 1 ? days + '日後 ' : '') + d.getHours() + ':' + pad(d.getMinutes());
+}
+function durText(ms) {
+  const min = Math.max(1, Math.ceil(ms / 60000));
+  const h = Math.floor(min / 60), m = min % 60;
+  return h ? `${h}時間${m ? m + '分' : ''}` : `${m}分`;
+}
+function paceText(ms) {
+  const s = Math.round(ms / 1000), m = Math.floor(s / 60);
+  return m ? `${m}分${pad(s % 60)}秒` : `${s}秒`;
+}
+function etaInfo() {
+  const t = cTotal(), solved = Math.min(C.n - 1, t), remaining = t - solved;
+  if (remaining <= 0) return { done: true };
+  const w = workNow();
+  const last = solved > 0 ? C.marks[solved - 1] : 0;
+  let pace = 0, src = '';
+  if (S.counter.paceMode === 'auto' && w !== null && solved > 0 && last > 0) { pace = last / solved; src = 'auto'; }
+  else if (+S.counter.paceMin > 0) { pace = S.counter.paceMin * 60000; src = 'fixed'; }
+  if (!pace) return { pace: 0 };
+  // 今の問題にすでに使った時間を差し引く（目安を超えていたら今の問題は残り0とみなす）
+  const cur = (w !== null && last !== null) ? Math.max(0, w - last) : 0;
+  const restMs = pace * (remaining - 1) + Math.max(0, pace - cur);
+  return { pace, src, solved, restMs, eta: Date.now() + restMs };
+}
+let lastEta = '';
+function renderEta() {
+  const k = S.counter;
+  let s = '';
+  if (k.eta) {
+    const e = etaInfo();
+    if (e.done) s = C.doneAt ? `終了 ${hhmm(C.doneAt)}` : '';
+    else if (!e.pace) s = '終了予定 --:--';
+    else if (k.etaFmt === 'left') s = `あと ${durText(e.restMs)}`;
+    else if (k.etaFmt === 'both') s = `終了予定 ${hhmm(e.eta)}（あと${durText(e.restMs)}）`;
+    else s = `終了予定 ${hhmm(e.eta)}`;
+  }
+  if (s !== lastEta) { $('#counterSub').textContent = s; lastEta = s; }
+  if (isEdit()) {
+    const e = etaInfo();
+    const info = e.done ? '全問終了しました。'
+      : e.src === 'auto' ? `今の平均ペース：1問 ${paceText(e.pace)}（${e.solved}問終了）`
+      : S.counter.paceMode === 'auto' ? '最初の1問が終わるまでは、目安の時間で計算します。'
+      : `1問 ${paceText(e.pace || 0)} で計算しています。`;
+    if ($('#paceInfo').textContent !== info) $('#paceInfo').textContent = info;
+  }
+}
+setInterval(renderEta, 500);
 makeDraggable(counterEl,
   () => ({ x: S.counter.x, y: S.counter.y }),
   (x, y) => { S.counter.x = x; S.counter.y = y; counterEl.style.left = x + '%'; counterEl.style.top = y + '%'; },
   () => { if (S.counter.tap) setCount(C.n + 1); },
   () => { fitInside(counterEl, S.counter); applyStyle(); save(); },
   () => { if (S.counter.tap && C.n > 1) { setCount(C.n - 1); toast('1問戻しました', 1500); } });
-counterEl.addEventListener('animationend', () => counterEl.classList.remove('flash'));
+counterEl.addEventListener('animationend', e => counterEl.classList.remove(e.animationName === 'bump' ? 'bump' : 'flash'));
 
 /* 配信中：何もないところを長押しで設定を開く */
 let lp = null;
@@ -800,7 +893,9 @@ function syncUI() {
   $('#chkCount').checked = k.show; $('#inTotal').value = k.total; $('#selCFmt').value = k.format;
   $('#chkCTap').checked = k.tap; $('#chkCStop').checked = k.stopTimer;
   $('#rCSize').value = k.size; $('#oCSize').textContent = k.size;
-  syncRunBtn(); updateCamInfo(); renderCounter();
+  $('#chkEta').checked = k.eta; $('#selEtaFmt').value = k.etaFmt; $('#inPace').value = k.paceMin;
+  segSync('paceSeg', k.paceMode);
+  syncRunBtn(); updateCamInfo(); renderCounter(); renderEta();
 }
 
 // フォント一覧
@@ -855,6 +950,13 @@ $('#inTotal').addEventListener('change', e => {
   save(); setCount(Math.min(C.n, S.counter.total + 1));
 });
 $('#selCFmt').addEventListener('change', e => { S.counter.format = e.target.value; save(); renderCounter(); });
+bindChk('#chkEta', () => S.counter, 'eta', renderEta);
+$('#selEtaFmt').addEventListener('change', e => { S.counter.etaFmt = e.target.value; save(); renderEta(); });
+$$('#paceSeg button').forEach(b => b.addEventListener('click', () => { S.counter.paceMode = b.dataset.v; save(); syncUI(); }));
+$('#inPace').addEventListener('change', e => {
+  const v = Math.round(clamp(+e.target.value || 0, 0.5, 600) * 2) / 2;
+  S.counter.paceMin = v; e.target.value = v; save(); renderEta();
+});
 $('#rCSize').addEventListener('input', e => { S.counter.size = +e.target.value; $('#oCSize').textContent = S.counter.size; save(); applyStyle(); });
 $$('#cPosGrid button').forEach(b => b.addEventListener('click', () => {
   const [x, y] = b.dataset.pos.split(',').map(Number);
@@ -871,7 +973,7 @@ $('#rZoom').addEventListener('input', e => { S.cam.zoom = +e.target.value; $('#o
 $('#resetAll').addEventListener('click', () => {
   if (!confirm('タイマー・問題数・見た目・カメラ・画像の設定をすべて初期状態に戻しますか？')) return;
   [...S.images].forEach(removeImage);
-  S = merge(DEFAULTS, {}); S.ui.seenHint = true; save(); resetTimer(); C = { n: 1 }; saveC();
+  S = merge(DEFAULTS, {}); S.ui.seenHint = true; save(); resetTimer(); C = { n: 1, marks: [], doneAt: 0 }; saveC();
   applyStyle(); applyVideo(); syncUI(); startCamera();
 });
 
