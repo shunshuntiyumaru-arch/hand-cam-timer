@@ -14,7 +14,7 @@ iPhoneのSafariでこのページを開き、LINEの「画面シェア」で流�
 - 確認できていないこと（特に実機のiPhoneやLINEでの動作）は、未確認だとはっきり書く
 - 変更したら `dev/tests` のテストを実行してから push する
   - 起動：リポジトリ直下で `python3 -m http.server 8765`
-  - 実行：`python3 dev/tests/test_page.py` / `test_eta.py` / `test_tap.py` / `test_guides.py` / `test_zoom.py` / `test_text.py` / `test_live.py` / `test_chat.py` / `test_audio.py` / `test_viewer_msg.py` / `test_calendar.py`（Playwright と Chrome の仮カメラを使う）
+  - 実行：`python3 dev/tests/test_page.py` / `test_eta.py` / `test_tap.py` / `test_guides.py` / `test_zoom.py` / `test_text.py` / `test_live.py` / `test_chat.py` / `test_audio.py` / `test_viewer_msg.py` / `test_dup.py` / `test_calendar.py`（Playwright と Chrome の仮カメラを使う）
 
 ## 実装済みの機能
 - カメラ：外カメラ／内カメラ・レンズの切り替え、反転、ズーム、表示の合わせ方。LINEから戻ったときにカメラが止まっていたら自動で再起動
@@ -59,6 +59,11 @@ iPhoneのSafariでこのページを開き、LINEの「画面シェア」で流�
   - パスワードを確かめられていないうちは、予定が見つからなくても「予定はまだありません」と出さない（パスワード違いと区別できないため）
   - 配信は見つかったのに12秒つながらないときは、回線の相性かもしれないと知らせてつなぎ直す（TURN サーバーなしでは直せない場合がある）
   - `test_viewer_msg.py` で確認済み、実機は未確認
+- 2026-12-21：同じ視聴用リンクで2か所（別のスマホ・別のタブ）から同時に配信しようとしたときの案内
+  - 別々の人（別々のリンク）なら同時に配信できる。同じリンクだと、後から始めたほうは始められない（待ち合わせサーバーで名前がかぶる）
+  - これまでは30秒ほど待ったあと「新しいリンクにする」をすすめていた（押すと視聴者に送ったリンクが使えなくなる）。今は名前がかぶったら実際につないでみて、配信中なら「このリンクは、ほかのスマホかタブでもう配信中です」と配信画面に残る形で出す。返事がなければ前回の配信の残りとみなして、これまでどおり待ってやり直す
+  - 同じリンクになるのは、配信予定に別のスマホでログインしてリンクを引き継いだときや、同じスマホでタブを2つ開いたとき
+  - `test_dup.py` で確認済み、実機は未確認
 
 ## まだ確認できていないこと（実機テストが必要）
 - iPhoneのSafariでカメラを使いながら、LINEの画面シェアをする組み合わせ。LINEが裏に回ったときにSafariがカメラを使えるか、通話の音声に影響しないか

@@ -87,6 +87,7 @@ body.viewer #camMsgText{white-space:pre-line}
 .phead .live.on .dot{background:#ff3b5c}
 .livestat{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:700;margin:4px 0 10px}
 .livestat .lc{margin-left:auto;font-weight:400;color:#ccd}
+#liveNotice{margin:4px 0 10px;padding:10px 12px;border-radius:12px;background:rgba(255,80,80,.14);border:1px solid rgba(255,100,100,.45);font-size:14px;line-height:1.5}
 #micWarn{margin:4px 0 10px;padding:10px 12px;border-radius:12px;background:rgba(255,80,80,.14);border:1px solid rgba(255,100,100,.45);font-size:14px;line-height:1.5}
 #micWarn button{display:block;margin-top:8px;width:100%}
 #liveUrl{display:block;width:100%;font-size:13px;color:#ccd}
@@ -466,6 +467,7 @@ p[data-guide],li[data-guide]{position:relative;padding-right:30px}
       <label class="chk"><input type="checkbox" id="chkMic">声も届ける（マイクを使う）</label>
       <label class="field">視聴用のリンク<input type="text" id="liveUrl" readonly aria-label="視聴用のリンク"></label>
       <div class="row"><button type="button" id="liveShare">リンクを送る</button><button type="button" id="liveCopy">コピー</button></div>
+      <p id="liveNotice" class="hidden" role="alert"></p>
       <div class="row big"><button type="button" class="primary" id="liveStart">配信を始める</button></div>
       <div id="liveOn" class="hidden">
         <div class="livestat"><span class="dot"></span><span id="liveStatus"></span><span class="lc">視聴 <b id="liveCount">0</b>人</span></div>
@@ -1414,6 +1416,7 @@ function liveUI(state, text) {
 }
 async function liveStart() {
   if (live.peer) return;
+  liveNotice('');
   if (typeof Peer !== 'function') { toast('配信の部品を読み込めませんでした。通信を確認して、ページを開き直してください', 4000); return; }
   if (!stream) { toast('先にカメラを起動してください'); return; }
   if (!normPass(S.live.pass)) { toast('先に視聴パスワードを決めてください'); $('#inLivePass').focus(); return; }
@@ -1468,16 +1471,44 @@ function livePeer(tries) {
   });
   peer.on('error', e => {
     if (live.peer !== peer) return;
-    if (e.type === 'unavailable-id' && tries < 10) {   // 前回の配信の名前がサーバーに残っている。少し待ってやり直す
-      liveUI('wait', '前の配信の後片付けを待っています…');
+    if (e.type === 'unavailable-id' && tries < 10) {   // 同じリンクの名前がサーバーに残っている：ほかで配信中か、前回の配信の残りか
       peer.destroy(); live.peer = null;
-      setTimeout(() => { if (live.state !== 'off') livePeer(tries + 1); }, 3000);
+      const retry = () => {
+        if (live.state === 'off' || live.peer) return;
+        liveUI('wait', '前の配信の後片付けを待っています…');
+        setTimeout(() => { if (live.state !== 'off' && !live.peer) livePeer(tries + 1); }, 3000);
+      };
+      if (tries > 0) { retry(); return; }
+      liveUI('wait', '確かめています…');
+      liveBusy().then(busy => {
+        if (live.state === 'off' || live.peer) return;
+        if (!busy) { retry(); return; }
+        liveStop();
+        liveNotice('このリンクは、ほかのスマホかタブでもう配信中です。そちらの配信を止めてから、もう一度「配信を始める」を押してください。');
+      });
     } else if (e.type === 'network' || e.type === 'server-error' || e.type === 'socket-error' || e.type === 'socket-closed') {
       liveUI(live.state === 'on' ? 'on' : 'wait', '待ち合わせサーバーにつながりません。再接続しています…');
     } else if (e.type === 'unavailable-id') {
-      liveStop(); toast('配信を始められませんでした。「新しいリンクにする」を押してからやり直してください', 4500);
+      liveStop();
+      liveNotice('配信を始められませんでした。このリンクが、ほかのスマホかタブで配信中かもしれません。そちらを止めるか、1分ほど待ってからやり直してください。');
     }
   });
+}
+/* 同じリンクで、いま誰かが配信しているか（実際につないでみる。8秒で返事がなければ、前回の配信の残りとみなす） */
+function liveBusy() {
+  return new Promise(res => {
+    let done = false, p = null;
+    const fin = v => { if (done) return; done = true; clearTimeout(t); try { p && p.destroy(); } catch (_) {} res(v); };
+    const t = setTimeout(() => fin(false), 8000);
+    try { p = new Peer(PEER_OPTS); } catch (_) { fin(false); return; }
+    p.on('open', () => { const c = p.connect(liveId(), { reliable: true }); c.on('open', () => fin(true)); });
+    p.on('error', () => fin(false));
+  });
+}
+/* 配信画面に残るお知らせ（トーストはすぐ消えるので、読み逃さないように） */
+function liveNotice(text) {
+  $('#liveNotice').textContent = text;
+  $('#liveNotice').classList.toggle('hidden', !text);
 }
 const normPass = x => String(x || '').normalize('NFKC').trim();
 const passOk = x => normPass(S.live.pass) !== '' && normPass(x) === normPass(S.live.pass);

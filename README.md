@@ -25,11 +25,12 @@ iPhoneのSafariで開いて使います。
 - 本体は `index.html` 1ファイル（HTML/CSS/JS）。GitHub Pages（main / root）で公開
 - 保存先：localStorage `hct-settings-v1`（設定。テキストボックスは `texts` に保存。消したガイドは `ui.hiddenGuides` に `data-guide` の名前で保存）, `hct-timer-v1`（タイマー状態）, `hct-counter-v1`（問題数 `n`=今何問目、`marks`=各問を解き終えた時点のタイマー経過ms、`doneAt`）／画像は IndexedDB `hand-cam-timer`
 - 終了予定：平均ペース＝最後に解き終えた時点の経過時間÷解いた問題数。残り時間＝ペース×(残り問題数−1)＋max(0, ペース−今の問題にかけた時間)
-- テスト（Playwright＋Chrome の仮カメラ）：リポジトリ直下で `python3 -m http.server 8765` を起動し、`python3 dev/tests/test_page.py` / `test_eta.py` / `test_tap.py` / `test_guides.py` / `test_zoom.py` / `test_text.py` / `test_live.py` / `test_calendar.py` / `test_chat.py` / `test_audio.py` / `test_viewer_msg.py`
+- テスト（Playwright＋Chrome の仮カメラ）：リポジトリ直下で `python3 -m http.server 8765` を起動し、`python3 dev/tests/test_page.py` / `test_eta.py` / `test_tap.py` / `test_guides.py` / `test_zoom.py` / `test_text.py` / `test_live.py` / `test_calendar.py` / `test_chat.py` / `test_audio.py` / `test_viewer_msg.py` / `test_dup.py`
   - `test_tap.py` は指のブレ・長めのタップ・端のタップ・2連続タップ・長押しを実際のタッチ操作で再現
   - `test_live.py` は手元に PeerJS の待ち合わせサーバーが要る（起動していなければ `npx --yes peer@1.0.2 --port 9000 --host 127.0.0.1` で自動起動）
   - `test_chat.py` はコメントと PayPay 応援（配信1人＋視聴2人。待ち合わせサーバーは `test_live.py` と同じ）
   - `test_viewer_msg.py` は視聴者の画面の案内（配信していないときのパスワード、違うパスワード、直接つながらない回線のまね）
+  - `test_dup.py` は同じリンクで2か所から配信しようとしたとき（後から始めたほうに「もう配信中」と出る）と、別々のリンクで2人同時に配信できること
   - `test_audio.py` は配信の声（声が映像より後に届く場合・音ありの自動再生が断られる場合・配信中にマイクが止まる場合。待ち合わせサーバーは `test_live.py` と同じ）
   - `test_calendar.py` は Firebase エミュレーターが要る（起動していなければ `npx --yes firebase-tools@14 emulators:start --only auth,firestore --project demo-hct --config dev/firebase/firebase.json` で自動起動。Java 21 以上）
 - 予定：Firestore `calendars/{calId}`（calId＝視聴用リンクの番号＋視聴パスワードのハッシュ）と `owners/{uid}`。ルールは `dev/firebase/firestore.rules`。`?fb=emu` でエミュレーターを使う
