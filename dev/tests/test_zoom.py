@@ -64,6 +64,22 @@ async def main():
         check("counter double tap counts twice", n1 == n0 + 2, f"{n0} -> {n1}")
         check("panel not opened by mistake", not await pg.evaluate("document.body.classList.contains('edit')"))
 
+        # 全問終わった「全20問 完了！」の表示をすばやく2回 → 2回目を止める（ここで拡大されるという報告があった）
+        await pg.evaluate("""() => { localStorage.setItem('hct-counter-v1', JSON.stringify({n: 21, marks: Array(20).fill(null), doneAt: Date.now()})); }""")
+        await pg.reload(); await pg.wait_for_timeout(1200)
+        await pg.evaluate("""() => { window.__ends = [];
+            window.addEventListener('touchend', e => __ends.push(e.defaultPrevented)); }""")
+        txt = await pg.text_content("#counterText")
+        check("done text shown", "完了" in txt, txt)
+        await pg.wait_for_timeout(5500)   # 完了時の点滅が終わるのを待つ
+        bx = await pg.locator("#counter").bounding_box(); cx, cy = bx["x"] + bx["width"]/2, bx["y"] + bx["height"]/2
+        await ends(); await tap(cx, cy, 0.15); await tap(cx, cy, 0.4)
+        check("done counter double tap: 2nd blocked", await ends() == [False, True])
+        # 文字の端（タップ範囲を広げた部分）でも同じ
+        await tap(bx["x"] + 4, cy, 0.15); await tap(bx["x"] + 4, cy, 0.4)
+        check("done counter edge double tap: 2nd blocked", await ends() == [False, True])
+        check("still done after taps", "完了" in await pg.text_content("#counterText"))
+
         check("no page errors", not errs, errs)
         await b.close()
     print(f"{sum(results)}/{len(results)} passed")
