@@ -1,0 +1,887 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="手元カメラ">
+<meta name="theme-color" content="#000000">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<title>手元カメラ＋タイマー</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700;900&display=swap">
+<style>
+:root{
+  --ui-font:"Noto Sans JP","Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic UI","Meiryo",sans-serif;
+  --accent:#4cc2ff;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:var(--ui-font);color:#fff;
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;
+  -webkit-text-size-adjust:100%}
+.hidden{display:none!important}
+
+/* ===== 画面（配信に映る部分） ===== */
+#stage{position:fixed;inset:0;overflow:hidden;touch-action:none;background:#000}
+#video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform-origin:center center;background:#000}
+.overlay{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);touch-action:none}
+body.edit .overlay{outline:2px dashed rgba(255,255,255,.75);outline-offset:4px}
+body.edit .overlay.dragging{outline-color:var(--accent)}
+body:not(.edit) .imgov{pointer-events:none}
+body:not(.edit) #timer.notap{pointer-events:none}
+#timer{z-index:20;text-align:center;line-height:1.05;white-space:nowrap;
+  font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1}
+#timerLabel{display:block;font-size:.32em;line-height:1.25;margin-bottom:.12em}
+#timerLabel:empty{display:none}
+#timerText{display:block}
+#timer.done{animation:blink 1s steps(1,end) infinite}
+@keyframes blink{50%{opacity:.12}}
+#counter{z-index:21;text-align:center;line-height:1.1;white-space:nowrap;
+  font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1}
+body:not(.edit) #counter.notap{pointer-events:none}
+#counter.flash{animation:blink 1s steps(1,end) 5}
+.imgov{z-index:10}
+.imgov img{display:block;width:100%;height:auto;pointer-events:none;-webkit-user-drag:none}
+#camMsg{position:absolute;inset:0;z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:16px;padding:24px;text-align:center;background:#111;font-size:15px;line-height:1.6}
+#camMsg button{font:inherit;font-size:17px;font-weight:700;padding:12px 22px;border:none;border-radius:12px;background:var(--accent);color:#001018}
+
+/* ===== 操作ボタン・パネル ===== */
+#gear{position:fixed;right:calc(14px + env(safe-area-inset-right));bottom:calc(14px + env(safe-area-inset-bottom));
+  width:48px;height:48px;border-radius:50%;border:none;background:rgba(0,0,0,.5);color:#fff;opacity:.55;z-index:50;
+  display:flex;align-items:center;justify-content:center;padding:0;touch-action:manipulation}
+body.edit #gear, body.hidegear:not(.edit) #gear{display:none}
+#toast{position:fixed;top:calc(14px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:80;
+  background:rgba(0,0,0,.78);padding:8px 16px;border-radius:20px;font-size:14px;max-width:90vw;text-align:center;
+  opacity:0;transition:opacity .3s;pointer-events:none}
+#toast.show{opacity:1}
+
+#panel{position:fixed;left:0;right:0;bottom:0;z-index:60;display:none;flex-direction:column;max-height:56dvh;
+  background:rgba(22,24,30,.95);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);
+  border-radius:16px 16px 0 0;padding-bottom:env(safe-area-inset-bottom);touch-action:manipulation;
+  box-shadow:0 -4px 20px rgba(0,0,0,.4)}
+body.edit #panel{display:flex}
+#panel.min .pbody{display:none}
+@media (orientation:landscape) and (max-height:540px){
+  #panel{left:auto;top:0;width:min(380px,52vw);max-height:none;border-radius:16px 0 0 16px;
+    padding-right:env(safe-area-inset-right);padding-top:env(safe-area-inset-top)}
+  #panel.min{top:auto}
+}
+.phead{padding:6px 8px 6px;border-bottom:1px solid rgba(255,255,255,.1)}
+.pbar{display:flex;align-items:center;gap:6px;margin-bottom:4px}
+.ptitle{flex:1;font-size:13px;color:#99a;padding-left:6px}
+.tabs{display:grid;grid-template-columns:repeat(6,1fr);gap:2px}
+#panel.min .tabs{display:none}
+.tab{border:none;background:transparent;color:#aab;font:inherit;font-size:13px;padding:8px 0;border-radius:8px;white-space:nowrap}
+.tab.active{background:rgba(255,255,255,.15);color:#fff;font-weight:700}
+.phead .icon{flex:none;width:36px;height:36px;border:none;border-radius:8px;background:rgba(255,255,255,.1);color:#fff;font-size:16px}
+.phead .done{flex:none;border:none;border-radius:8px;background:var(--accent);color:#001018;font:inherit;font-weight:700;font-size:14px;padding:8px 12px}
+.pbody{overflow-y:auto;-webkit-overflow-scrolling:touch;padding:10px 14px 18px;-webkit-user-select:none}
+.pane{display:none}
+.pane.active{display:block}
+.pbody button{font:inherit;font-size:15px;color:#fff;background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.18);
+  border-radius:10px;padding:10px 12px}
+.pbody button.primary{background:var(--accent);color:#001018;border-color:transparent;font-weight:700}
+.pbody button.danger{background:transparent;color:#ff8a8a;border-color:rgba(255,138,138,.5)}
+.seg{display:flex;border:1px solid rgba(255,255,255,.2);border-radius:10px;overflow:hidden;margin:2px 0 10px}
+.pbody .seg button{flex:1;border:none;border-radius:0;background:transparent;padding:9px 4px;font-size:14px}
+.pbody .seg button+button{border-left:1px solid rgba(255,255,255,.2)}
+.pbody .seg button.on{background:var(--accent);color:#001018;font-weight:700}
+.field{display:block;margin:12px 0;font-size:14px;color:#ccd}
+.field output{color:#fff;font-weight:700;margin-left:4px}
+.field select,.field input[type=text],.field input[type=range]{display:block;width:100%;margin-top:6px}
+select,input[type=text],input[type=number]{font-family:inherit;font-size:16px;color:#fff;background:#2b2e38;
+  border:1px solid #4a4e5c;border-radius:8px;padding:8px;-webkit-user-select:text;user-select:text}
+input[type=range]{accent-color:var(--accent);height:28px}
+.chk{display:flex;align-items:center;gap:10px;margin:10px 0;font-size:14px;line-height:1.4}
+.chk input{flex:none;width:20px;height:20px;accent-color:var(--accent)}
+.hms{display:flex;gap:8px;margin:4px 0}
+.hms label{flex:1;display:flex;align-items:center;gap:4px;font-size:14px;color:#ccd;white-space:nowrap}
+.pbody .seg button{white-space:nowrap;font-size:13px}
+.hms input{width:100%;min-width:0;text-align:center}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.pbody .chips button{padding:6px 11px;font-size:14px;border-radius:16px}
+.row{display:flex;gap:8px;margin:10px 0}
+.row>button{flex:1}
+.pbody .row.big>button{padding:13px;font-size:16px}
+.colors{display:flex;gap:10px;margin:12px 0}
+.colors label{flex:1;display:flex;flex-direction:column;gap:4px;font-size:13px;color:#ccd}
+input[type=color]{width:100%;height:40px;border:1px solid #4a4e5c;border-radius:8px;background:#2b2e38;padding:2px}
+.posgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:6px}
+.pbody .posgrid button{padding:9px 4px;font-size:14px}
+.note{font-size:13px;color:#99a;line-height:1.6;margin:8px 0}
+.filebtn{display:block;text-align:center;font-size:16px;font-weight:700;padding:12px;border-radius:10px;
+  background:var(--accent);color:#001018;position:relative;overflow:hidden}
+.filebtn input{position:absolute;inset:0;opacity:0;width:100%;height:100%}
+.imgrow{display:grid;grid-template-columns:60px 1fr;gap:6px 12px;padding:12px 0;border-top:1px solid rgba(255,255,255,.1)}
+.imgrow .thumb{width:60px;height:60px;object-fit:contain;background:#0d0d10;border-radius:8px;grid-row:span 3}
+.imgrow .name{font-size:13px;color:#ccd;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;align-self:center}
+.imgrow .ctl{font-size:13px;color:#aab}
+.imgrow .ctl input{width:100%;display:block}
+.imgrow .acts{grid-column:1 / -1;display:flex;gap:8px}
+.pbody .imgrow .acts button{flex:1;padding:8px;font-size:14px}
+.bignum{display:flex;align-items:center;gap:10px;margin:6px 0 4px}
+.pbody .bignum button{flex:none;width:64px;padding:12px 0;font-size:18px;font-weight:700}
+.bignum .now{flex:1;text-align:center;font-size:20px;font-weight:700}
+.field input[type=number]{display:block;width:100%;margin-top:6px}
+.pane h3{font-size:15px;margin:6px 0 6px}
+.pane ol{padding-left:1.3em;margin:6px 0 12px;font-size:14px;line-height:1.7;color:#dde}
+.pane ul{padding-left:1.2em;margin:6px 0 12px;font-size:13px;line-height:1.7;color:#bbc}
+</style>
+</head>
+<body>
+
+<div id="stage">
+  <video id="video" playsinline autoplay muted></video>
+  <div id="images"></div>
+  <div id="timer" class="overlay"><span id="timerLabel"></span><span id="timerText">25:00</span></div>
+  <div id="counter" class="overlay"><span id="counterText">第1問 / 全20問</span></div>
+  <div id="camMsg" class="hidden">
+    <div id="camMsgText">カメラを準備しています…</div>
+    <button id="camStartBtn" type="button">カメラを開始</button>
+  </div>
+</div>
+
+<button id="gear" type="button" aria-label="設定を開く">
+  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+    <line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/>
+    <circle cx="9" cy="6" r="2.2" fill="#000"/><circle cx="15" cy="12" r="2.2" fill="#000"/><circle cx="8" cy="18" r="2.2" fill="#000"/>
+  </svg>
+</button>
+<div id="toast"></div>
+
+<div id="panel">
+  <div class="phead">
+    <div class="pbar">
+      <span class="ptitle">設定</span>
+      <button class="icon" id="minBtn" type="button" aria-label="パネルをたたむ">▾</button>
+      <button class="done" id="doneBtn" type="button">完了</button>
+    </div>
+    <div class="tabs">
+      <button class="tab active" type="button" data-pane="p-timer">タイマー</button>
+      <button class="tab" type="button" data-pane="p-count">問題数</button>
+      <button class="tab" type="button" data-pane="p-style">見た目</button>
+      <button class="tab" type="button" data-pane="p-image">画像</button>
+      <button class="tab" type="button" data-pane="p-cam">カメラ</button>
+      <button class="tab" type="button" data-pane="p-help">使い方</button>
+    </div>
+  </div>
+  <div class="pbody">
+
+    <section class="pane active" id="p-timer">
+      <div class="seg" id="modeSeg">
+        <button type="button" data-v="countdown">カウントダウン</button>
+        <button type="button" data-v="stopwatch">ストップウォッチ</button>
+        <button type="button" data-v="clock">現在時刻</button>
+      </div>
+      <div id="cdBox">
+        <div class="hms">
+          <label><input type="number" id="inH" min="0" max="99" inputmode="numeric">時間</label>
+          <label><input type="number" id="inM" min="0" max="59" inputmode="numeric">分</label>
+          <label><input type="number" id="inS" min="0" max="59" inputmode="numeric">秒</label>
+        </div>
+        <div class="chips" id="presets"></div>
+        <label class="chk"><input type="checkbox" id="chkOvertime">0になった後も、超えた時間をマイナスで表示</label>
+        <label class="chk"><input type="checkbox" id="chkBlink">0になったら10秒間点滅</label>
+      </div>
+      <div id="clockBox"><label class="chk"><input type="checkbox" id="chkClockSec">秒も表示</label></div>
+      <div class="row big" id="runRow">
+        <button type="button" class="primary" id="startBtn">スタート</button>
+        <button type="button" id="resetBtn">リセット</button>
+      </div>
+      <label class="chk"><input type="checkbox" id="chkTap">配信中はタイマーをタップでスタート／一時停止</label>
+      <label class="field">タイマーの上に出す文字（空欄なら出さない）
+        <input type="text" id="inLabel" maxlength="40" placeholder="例：残り時間">
+      </label>
+    </section>
+
+    <section class="pane" id="p-count">
+      <label class="chk"><input type="checkbox" id="chkCount">問題数を画面に表示する</label>
+      <div class="bignum">
+        <button type="button" id="cMinus" aria-label="1問戻す">−1</button>
+        <div class="now" id="cNow"></div>
+        <button type="button" id="cPlus" class="primary" aria-label="次の問題へ">＋1</button>
+      </div>
+      <label class="field">全部で何問？<input type="number" id="inTotal" min="1" max="999" inputmode="numeric"></label>
+      <label class="field">表示のしかた
+        <select id="selCFmt">
+          <option value="mon">第3問 / 全20問</option>
+          <option value="slash">3 / 20</option>
+          <option value="nth">3問目</option>
+          <option value="left">残り18問</option>
+        </select>
+      </label>
+      <label class="chk"><input type="checkbox" id="chkCTap">配信中は問題数をタップで＋1、長押しで−1</label>
+      <label class="chk"><input type="checkbox" id="chkCStop">全問終わったらタイマーを止める</label>
+      <div class="row"><button type="button" id="cReset">1問目に戻す</button></div>
+      <label class="field">大きさ<output id="oCSize"></output><input type="range" id="rCSize" min="3" max="30" step="0.5"></label>
+      <div class="field">位置（画面上で指でドラッグしても動かせます）
+        <div class="posgrid" id="cPosGrid">
+          <button type="button" data-pos="0,0">左上</button><button type="button" data-pos="50,0">上</button><button type="button" data-pos="100,0">右上</button>
+          <button type="button" data-pos="0,50">左</button><button type="button" data-pos="50,50">中央</button><button type="button" data-pos="100,50">右</button>
+          <button type="button" data-pos="0,100">左下</button><button type="button" data-pos="50,100">下</button><button type="button" data-pos="100,100">右下</button>
+        </div>
+      </div>
+      <p class="note">フォント・色・縁取り・背景は「見た目」タブの設定をタイマーと共通で使います。</p>
+    </section>
+
+    <section class="pane" id="p-style">
+      <label class="field">フォント<select id="selFont"></select></label>
+      <label class="field">太さ
+        <select id="selWeight"><option value="400">標準</option><option value="700">太字</option><option value="900">極太</option></select>
+      </label>
+      <label class="field">大きさ<output id="oSize"></output><input type="range" id="rSize" min="4" max="45" step="0.5"></label>
+      <div class="colors">
+        <label>文字の色<input type="color" id="cColor"></label>
+        <label>縁取りの色<input type="color" id="cOutline"></label>
+        <label>背景の色<input type="color" id="cBg"></label>
+      </div>
+      <label class="chk"><input type="checkbox" id="chkOutline">縁取りをつける</label>
+      <label class="field">背景の濃さ<output id="oBg"></output><input type="range" id="rBg" min="0" max="100" step="5"></label>
+      <div class="field">位置（画面上のタイマーを指でドラッグしても動かせます）
+        <div class="posgrid" id="posGrid">
+          <button type="button" data-pos="0,0">左上</button><button type="button" data-pos="50,0">上</button><button type="button" data-pos="100,0">右上</button>
+          <button type="button" data-pos="0,50">左</button><button type="button" data-pos="50,50">中央</button><button type="button" data-pos="100,50">右</button>
+          <button type="button" data-pos="0,100">左下</button><button type="button" data-pos="50,100">下</button><button type="button" data-pos="100,100">右下</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="pane" id="p-image">
+      <label class="filebtn">＋ 画像を追加<input type="file" id="fileIn" accept="image/*" multiple></label>
+      <p class="note">画像はこの端末の中だけで表示・保存され、どこにも送信されません。画面上の画像を指でドラッグすると位置を変えられます。</p>
+      <div id="imgList"></div>
+    </section>
+
+    <section class="pane" id="p-cam">
+      <div class="seg" id="facingSeg">
+        <button type="button" data-v="environment">外カメラ</button>
+        <button type="button" data-v="user">内カメラ</button>
+      </div>
+      <label class="field">レンズ・カメラを選ぶ<select id="selDevice"><option value="">自動</option></select></label>
+      <div class="seg" id="fitSeg">
+        <button type="button" data-v="cover">画面いっぱい</button>
+        <button type="button" data-v="contain">全体を表示</button>
+      </div>
+      <label class="field">ズーム<output id="oZoom"></output><input type="range" id="rZoom" min="1" max="4" step="0.05"></label>
+      <label class="chk"><input type="checkbox" id="chkFlipX">左右反転</label>
+      <label class="chk"><input type="checkbox" id="chkFlipY">上下反転（左右反転と両方オンで180°回転）</label>
+      <div class="row"><button type="button" id="camRestart">カメラを再起動</button></div>
+      <p class="note" id="camInfo"></p>
+    </section>
+
+    <section class="pane" id="p-help">
+      <h3>LINEで配信する手順</h3>
+      <ol>
+        <li>このページでカメラ・タイマー・画像を整えて「完了」</li>
+        <li>LINEでビデオ通話を始め、<b>LINEのカメラはオフ</b>にする</li>
+        <li>「画面シェア」→「自分の画面」→「ブロードキャストを開始」</li>
+        <li>このページに戻る（カメラが止まっていたら「カメラを再起動」）</li>
+        <li>配信中は<b>タイマーをタップ</b>でスタート／一時停止、<b>問題数をタップ</b>で次の問題へ（長押しで1問戻す）、<b>何もないところを長押し</b>で設定を開く</li>
+      </ol>
+      <h3>コツ</h3>
+      <ul>
+        <li>集中モードをオンにして通知を止める（通知も相手に映ります）</li>
+        <li>「設定」→「画面表示と明るさ」→「自動ロック」を「なし」にすると画面が消えません</li>
+        <li>Safariの共有ボタン →「ホーム画面に追加」から開くと、アドレスバーなしの全画面で使えます</li>
+        <li>位置は画面に対する割合で保存されるので、縦向き・横向きのどちらで配信するか決めてから配置してください</li>
+      </ul>
+      <label class="chk"><input type="checkbox" id="chkHideGear">配信中は右下の設定ボタンも隠す（長押しで設定を開く）</label>
+      <div class="row"><button type="button" class="danger" id="resetAll">設定をすべて初期状態に戻す</button></div>
+    </section>
+
+  </div>
+</div>
+
+<script>
+(() => {
+'use strict';
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const pad = n => String(n).padStart(2, '0');
+
+/* ---------- フォント（日本語フォントのみ） ---------- */
+const FONTS = [
+  ['Noto Sans JP', 'ゴシック（Noto Sans JP）', 'Noto+Sans+JP:wght@400;700;900'],
+  ['M PLUS Rounded 1c', '丸ゴシック（M PLUS Rounded 1c）', 'M+PLUS+Rounded+1c:wght@400;700;900'],
+  ['Zen Maru Gothic', 'やわらか丸ゴシック（Zen Maru Gothic）', 'Zen+Maru+Gothic:wght@400;700;900'],
+  ['Kosugi Maru', '小杉丸ゴシック', 'Kosugi+Maru'],
+  ['Dela Gothic One', '極太ゴシック（Dela Gothic One）', 'Dela+Gothic+One'],
+  ['RocknRoll One', 'ポップ（RocknRoll One）', 'RocknRoll+One'],
+  ['DotGothic16', 'ドット文字（DotGothic16）', 'DotGothic16'],
+  ['Orbitron', 'デジタル風（Orbitron）', 'Orbitron:wght@400;700;900'],
+  ['Share Tech Mono', '等幅・メカ風（Share Tech Mono）', 'Share+Tech+Mono'],
+  ['Roboto Mono', '等幅（Roboto Mono）', 'Roboto+Mono:wght@400;700'],
+  ['system', 'この端末の標準フォント', '']
+];
+const JP_FALLBACK = '"Noto Sans JP","Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic UI","Meiryo",sans-serif';
+const loadedFonts = new Set(['Noto Sans JP']);
+function loadFont(name) {
+  const f = FONTS.find(x => x[0] === name);
+  if (!f || !f[2] || loadedFonts.has(name)) return;
+  loadedFonts.add(name);
+  const l = document.createElement('link');
+  l.rel = 'stylesheet';
+  l.href = 'https://fonts.googleapis.com/css2?family=' + f[2] + '&display=swap';
+  document.head.appendChild(l);
+}
+
+/* ---------- 保存 ---------- */
+const KEY = 'hct-settings-v1', TKEY = 'hct-timer-v1';
+const DEFAULTS = {
+  timer: { mode: 'countdown', h: 0, m: 25, s: 0, overtime: false, blink: true, clockSec: false, tap: true, label: '' },
+  style: { font: 'Noto Sans JP', weight: 700, size: 16, color: '#ffffff', outline: true, outlineColor: '#000000',
+           bg: '#000000', bgAlpha: 35, x: 50, y: 12 },
+  counter: { show: true, total: 20, format: 'mon', tap: true, stopTimer: true, size: 8, x: 50, y: 25 },
+  cam: { facing: 'environment', deviceId: '', fit: 'cover', zoom: 1, flipX: false, flipY: false },
+  ui: { hideGear: false, seenHint: false },
+  images: []
+};
+function merge(def, obj) {
+  const out = {};
+  for (const k in def) {
+    const d = def[k], o = obj ? obj[k] : undefined;
+    if (d && typeof d === 'object' && !Array.isArray(d)) out[k] = merge(d, o || {});
+    else out[k] = (o !== undefined && o !== null) ? o : (Array.isArray(d) ? [] : d);
+  }
+  return out;
+}
+function readJSON(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (_) { return null; } }
+function writeJSON(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} }
+const savedS = readJSON(KEY);
+const firstVisit = !savedS;
+let S = merge(DEFAULTS, savedS || {});
+let T = Object.assign({ running: false, startAt: 0, acc: 0 }, readJSON(TKEY) || {});
+const CKEY = 'hct-counter-v1';
+let C = Object.assign({ n: 1 }, readJSON(CKEY) || {});
+const save = () => writeJSON(KEY, S);
+const saveT = () => writeJSON(TKEY, T);
+const saveC = () => writeJSON(CKEY, C);
+
+/* ---------- 要素 ---------- */
+const stage = $('#stage'), video = $('#video'), timerEl = $('#timer'), timerText = $('#timerText'),
+      timerLabel = $('#timerLabel'), imagesLayer = $('#images'), panel = $('#panel'),
+      counterEl = $('#counter'), counterText = $('#counterText');
+
+let toastTimer = 0;
+function toast(msg, ms = 2500) {
+  const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), ms);
+}
+
+/* ---------- 編集モード（パネル） ---------- */
+const isEdit = () => document.body.classList.contains('edit');
+function openPanel() { document.body.classList.add('edit'); panel.classList.remove('min'); syncUI(); }
+function closePanel() {
+  document.body.classList.remove('edit');
+  if (!S.ui.seenHint) { S.ui.seenHint = true; save(); toast('何もないところを長押しすると設定に戻れます', 3500); }
+}
+$('#gear').addEventListener('click', openPanel);
+$('#doneBtn').addEventListener('click', closePanel);
+$('#minBtn').addEventListener('click', () => {
+  panel.classList.toggle('min');
+  $('#minBtn').textContent = panel.classList.contains('min') ? '▴' : '▾';
+});
+$$('.tab').forEach(b => b.addEventListener('click', () => {
+  $$('.tab').forEach(x => x.classList.toggle('active', x === b));
+  $$('.pane').forEach(p => p.classList.toggle('active', p.id === b.dataset.pane));
+  panel.classList.remove('min'); $('#minBtn').textContent = '▾';
+}));
+
+/* ---------- タイマー ---------- */
+const durMs = () => ((+S.timer.h || 0) * 3600 + (+S.timer.m || 0) * 60 + (+S.timer.s || 0)) * 1000;
+const elapsed = () => T.acc + (T.running ? Date.now() - T.startAt : 0);
+function fmt(sec, forceH) {
+  const neg = sec < 0; const a = Math.abs(sec);
+  const h = Math.floor(a / 3600), m = Math.floor(a % 3600 / 60), s = a % 60;
+  return (neg ? '-' : '') + ((h > 0 || forceH) ? h + ':' + pad(m) + ':' + pad(s) : pad(m) + ':' + pad(s));
+}
+function compute() {
+  const t = S.timer;
+  if (t.mode === 'clock') {
+    const d = new Date();
+    return { text: pad(d.getHours()) + ':' + pad(d.getMinutes()) + (t.clockSec ? ':' + pad(d.getSeconds()) : ''), blink: false };
+  }
+  const e = elapsed();
+  if (t.mode === 'stopwatch') return { text: fmt(Math.floor(e / 1000)), blink: false };
+  const D = durMs(), rem = D - e, forceH = D >= 3600000;
+  if (rem > 0) return { text: fmt(Math.ceil(rem / 1000), forceH), blink: false };
+  const over = -rem;
+  const blink = t.blink && D > 0 && over < 10000 && (T.running || T.acc > 0);
+  return { text: t.overtime ? fmt(-Math.floor(over / 1000), forceH) : fmt(0, forceH), blink };
+}
+let lastText = '', lastBlink = null;
+function render() {
+  const r = compute();
+  if (r.text !== lastText) { timerText.textContent = r.text; lastText = r.text; }
+  if (r.blink !== lastBlink) { timerEl.classList.toggle('done', r.blink); lastBlink = r.blink; }
+}
+setInterval(render, 100);
+
+function startPause() {
+  if (S.timer.mode === 'clock') return;
+  if (T.running) { T.acc += Date.now() - T.startAt; T.running = false; }
+  else { T.startAt = Date.now(); T.running = true; }
+  saveT(); syncRunBtn(); render();
+}
+function resetTimer() { T = { running: false, startAt: 0, acc: 0 }; saveT(); syncRunBtn(); render(); }
+function syncRunBtn() {
+  $('#startBtn').textContent = T.running ? '一時停止' : (T.acc > 0 ? '再開' : 'スタート');
+}
+$('#startBtn').addEventListener('click', startPause);
+$('#resetBtn').addEventListener('click', resetTimer);
+
+/* ---------- 見た目 ---------- */
+function hexToRgba(hex, a) {
+  const h = hex.replace('#', ''); const n = parseInt(h.length === 3 ? h.replace(/./g, c => c + c) : h, 16);
+  return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`;
+}
+function outlineShadow(c) {
+  const d = '0.035em', n = '-0.035em';
+  return [`${d} 0`, `${n} 0`, `0 ${d}`, `0 ${n}`, `${d} ${d}`, `${n} ${n}`, `${d} ${n}`, `${n} ${d}`]
+    .map(p => `${p} 0 ${c}`).join(',');
+}
+function applyLook(el, size, x, y) {
+  const st = S.style;
+  el.style.fontFamily = st.font === 'system' ? JP_FALLBACK : `"${st.font}",${JP_FALLBACK}`;
+  el.style.fontWeight = st.weight;
+  el.style.fontSize = size + 'vmin';
+  el.style.color = st.color;
+  el.style.textShadow = st.outline ? outlineShadow(st.outlineColor) : 'none';
+  const hasBg = st.bgAlpha > 0;
+  el.style.background = hasBg ? hexToRgba(st.bg, st.bgAlpha / 100) : 'transparent';
+  el.style.padding = hasBg ? '.1em .32em' : '0';
+  el.style.borderRadius = '.16em';
+  place(el, x, y);
+}
+/* 保存した位置（%）に置き、画面の外にはみ出す分だけ表示をずらす（保存値は変えない） */
+function place(el, x, y) {
+  el.style.left = x + '%'; el.style.top = y + '%';
+  const r = stage.getBoundingClientRect(), b = el.getBoundingClientRect();
+  if (!r.width || !b.width) return;
+  let dx = 0, dy = 0;
+  if (b.width < r.width) { if (b.left < 0) dx = -b.left; else if (b.right > r.width) dx = r.width - b.right; }
+  if (b.height < r.height) { if (b.top < 0) dy = -b.top; else if (b.bottom > r.height) dy = r.height - b.bottom; }
+  if (dx) el.style.left = `calc(${x}% + ${dx}px)`;
+  if (dy) el.style.top = `calc(${y}% + ${dy}px)`;
+}
+function relayout() {
+  applyStyle();
+  S.images.forEach(m => applyImage(m));
+}
+window.addEventListener('resize', relayout);
+if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', relayout);
+function applyStyle() {
+  loadFont(S.style.font);
+  applyLook(timerEl, S.style.size, S.style.x, S.style.y);
+  timerLabel.textContent = S.timer.label || '';
+  timerEl.classList.toggle('notap', !S.timer.tap);
+  const c = S.counter;
+  applyLook(counterEl, c.size, c.x, c.y);
+  counterEl.classList.toggle('hidden', !c.show);
+  counterEl.classList.toggle('notap', !c.tap);
+}
+
+/* 要素が画面からはみ出さないように中心位置を調整 */
+function fitInside(el, pos) {
+  const r = stage.getBoundingClientRect(), b = el.getBoundingClientRect();
+  if (!r.width || !r.height) return;
+  const m = 1.5; // 端からの余白（%）
+  const hw = b.width / 2 / r.width * 100, hh = b.height / 2 / r.height * 100;
+  pos.x = hw * 2 + m * 2 >= 100 ? 50 : clamp(pos.x, hw + m, 100 - hw - m);
+  pos.y = hh * 2 + m * 2 >= 100 ? 50 : clamp(pos.y, hh + m, 100 - hh - m);
+}
+
+/* ---------- ドラッグ ---------- */
+function makeDraggable(el, getPos, setPos, onTap, onEnd, onLong) {
+  let st = null;
+  el.addEventListener('pointerdown', e => {
+    if (!isEdit() && !onTap) return;
+    e.preventDefault(); e.stopPropagation();
+    try { el.setPointerCapture(e.pointerId); } catch (_) {}
+    const r = stage.getBoundingClientRect(), p = getPos();
+    st = { id: e.pointerId, sx: e.clientX, sy: e.clientY, px: p.x, py: p.y, w: r.width, h: r.height, t: Date.now(), moved: false, long: false, lt: 0 };
+    if (!isEdit() && onLong) {
+      const s0 = st;
+      st.lt = setTimeout(() => { if (st === s0 && !s0.moved) { s0.long = true; onLong(); } }, 650);
+    }
+  });
+  el.addEventListener('pointermove', e => {
+    if (!st || e.pointerId !== st.id) return;
+    const dx = e.clientX - st.sx, dy = e.clientY - st.sy;
+    if (!st.moved && Math.hypot(dx, dy) > 8) { st.moved = true; clearTimeout(st.lt); }
+    if (st.moved && isEdit()) {
+      el.classList.add('dragging');
+      setPos(clamp(st.px + dx / st.w * 100, 0, 100), clamp(st.py + dy / st.h * 100, 0, 100));
+    }
+  });
+  const end = cancel => e => {
+    if (!st || e.pointerId !== st.id) return;
+    clearTimeout(st.lt);
+    const tap = !cancel && !st.moved && !st.long && Date.now() - st.t < 600, moved = st.moved;
+    el.classList.remove('dragging'); st = null;
+    if (moved && isEdit() && onEnd) onEnd();
+    if (tap && !isEdit() && onTap) onTap();
+  };
+  el.addEventListener('pointerup', end(false));
+  el.addEventListener('pointercancel', end(true));
+}
+makeDraggable(timerEl,
+  () => ({ x: S.style.x, y: S.style.y }),
+  (x, y) => { S.style.x = x; S.style.y = y; timerEl.style.left = x + '%'; timerEl.style.top = y + '%'; },
+  () => { if (S.timer.tap) startPause(); },
+  () => { fitInside(timerEl, S.style); applyStyle(); save(); });
+
+/* ---------- 問題数カウンター ---------- */
+const cTotal = () => Math.max(1, Math.floor(+S.counter.total || 1));
+function counterString() {
+  const t = cTotal(), n = C.n;
+  if (n > t) return S.counter.format === 'slash' ? `${t} / ${t} 完了！` : `全${t}問 完了！`;
+  switch (S.counter.format) {
+    case 'slash': return `${n} / ${t}`;
+    case 'nth': return `${n}問目`;
+    case 'left': return `残り${t - n + 1}問`;
+    default: return `第${n}問 / 全${t}問`;
+  }
+}
+function renderCounter() {
+  const s = counterString();
+  counterText.textContent = s;
+  $('#cNow').textContent = s;
+}
+function setCount(n) {
+  const t = cTotal(), prev = C.n;
+  C.n = clamp(Math.floor(n), 1, t + 1); saveC(); renderCounter();
+  if (C.n > t && prev <= t) {
+    counterEl.classList.remove('flash'); void counterEl.offsetWidth; counterEl.classList.add('flash');
+    if (S.counter.stopTimer && T.running && S.timer.mode !== 'clock') startPause();
+  }
+}
+makeDraggable(counterEl,
+  () => ({ x: S.counter.x, y: S.counter.y }),
+  (x, y) => { S.counter.x = x; S.counter.y = y; counterEl.style.left = x + '%'; counterEl.style.top = y + '%'; },
+  () => { if (S.counter.tap) setCount(C.n + 1); },
+  () => { fitInside(counterEl, S.counter); applyStyle(); save(); },
+  () => { if (S.counter.tap && C.n > 1) { setCount(C.n - 1); toast('1問戻しました', 1500); } });
+counterEl.addEventListener('animationend', () => counterEl.classList.remove('flash'));
+
+/* 配信中：何もないところを長押しで設定を開く */
+let lp = null;
+stage.addEventListener('pointerdown', e => {
+  if (isEdit() || e.target.closest('#camMsg button')) return;
+  lp = { x: e.clientX, y: e.clientY, t: setTimeout(() => { lp = null; openPanel(); }, 700) };
+});
+stage.addEventListener('pointermove', e => {
+  if (lp && Math.hypot(e.clientX - lp.x, e.clientY - lp.y) > 12) { clearTimeout(lp.t); lp = null; }
+});
+['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => stage.addEventListener(ev, () => { if (lp) { clearTimeout(lp.t); lp = null; } }));
+stage.addEventListener('contextmenu', e => e.preventDefault());
+document.addEventListener('gesturestart', e => e.preventDefault());
+
+/* ---------- 画像（IndexedDB に保存） ---------- */
+let dbp = null;
+function db() {
+  if (!dbp) dbp = new Promise((res, rej) => {
+    try {
+      const r = indexedDB.open('hand-cam-timer', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('images');
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => rej(r.error);
+    } catch (e) { rej(e); }
+  });
+  return dbp;
+}
+async function idb(mode, fn) {
+  const d = await db();
+  return new Promise((res, rej) => {
+    const tx = d.transaction('images', mode); const req = fn(tx.objectStore('images'));
+    tx.oncomplete = () => res(req ? req.result : undefined);
+    tx.onerror = () => rej(tx.error); tx.onabort = () => rej(tx.error);
+  });
+}
+const idbPut = (id, v) => idb('readwrite', s => s.put(v, id));
+const idbGet = id => idb('readonly', s => s.get(id));
+const idbDel = id => idb('readwrite', s => s.delete(id));
+
+const imgEls = new Map();
+function applyImage(m) {
+  const r = imgEls.get(m.id); if (!r) return;
+  r.el.style.width = m.w + 'vmin'; r.el.style.opacity = m.op / 100;
+  place(r.el, m.x, m.y);
+}
+function mountImage(m, url) {
+  const el = document.createElement('div'); el.className = 'overlay imgov';
+  const im = document.createElement('img'); im.alt = ''; im.draggable = false;
+  im.addEventListener('load', () => applyImage(m));
+  im.src = url;
+  el.appendChild(im); imagesLayer.appendChild(el);
+  imgEls.set(m.id, { el, url });
+  applyImage(m);
+  makeDraggable(el, () => ({ x: m.x, y: m.y }), (x, y) => { m.x = x; m.y = y; applyImage(m); }, null,
+    () => { fitInside(el, m); applyImage(m); save(); });
+}
+function removeImage(m) {
+  const r = imgEls.get(m.id);
+  if (r) { r.el.remove(); URL.revokeObjectURL(r.url); imgEls.delete(m.id); }
+  S.images = S.images.filter(x => x.id !== m.id); save();
+  idbDel(m.id).catch(() => {});
+  renderImgList();
+}
+function renderImgList() {
+  const list = $('#imgList'); list.textContent = '';
+  if (!S.images.length) {
+    const p = document.createElement('p'); p.className = 'note'; p.textContent = 'まだ画像はありません。'; list.appendChild(p); return;
+  }
+  S.images.forEach(m => {
+    const r = imgEls.get(m.id); if (!r) return;
+    const row = document.createElement('div'); row.className = 'imgrow';
+    row.innerHTML = `<img class="thumb" alt="">
+      <div class="name"></div>
+      <label class="ctl">大きさ <input type="range" min="5" max="100" step="1" data-k="w"></label>
+      <label class="ctl">濃さ <input type="range" min="10" max="100" step="5" data-k="op"></label>
+      <div class="acts"><button type="button" data-a="center">中央へ</button><button type="button" data-a="front">一番前へ</button><button type="button" class="danger" data-a="del">削除</button></div>`;
+    row.querySelector('.thumb').src = r.url;
+    row.querySelector('.name').textContent = m.name || '画像';
+    row.querySelectorAll('input[type=range]').forEach(inp => {
+      inp.value = m[inp.dataset.k];
+      inp.addEventListener('input', () => { m[inp.dataset.k] = +inp.value; applyImage(m); save(); });
+    });
+    row.querySelector('[data-a=center]').addEventListener('click', () => { m.x = 50; m.y = 50; applyImage(m); save(); });
+    row.querySelector('[data-a=front]').addEventListener('click', () => {
+      S.images = S.images.filter(x => x !== m).concat(m); imagesLayer.appendChild(r.el); save(); renderImgList();
+    });
+    row.querySelector('[data-a=del]').addEventListener('click', () => removeImage(m));
+    list.appendChild(row);
+  });
+}
+async function addImages(files) {
+  for (const f of files) {
+    if (!f.type.startsWith('image/')) continue;
+    const id = 'img' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+    const n = S.images.length;
+    const m = { id, name: f.name, x: clamp(50 + (n % 3) * 6, 0, 100), y: clamp(50 + (n % 3) * 6, 0, 100), w: 35, op: 100 };
+    try {
+      const buf = await f.arrayBuffer();
+      await idbPut(id, { type: f.type, buf, name: f.name });
+    } catch (e) {
+      toast('画像を端末に保存できませんでした（今回だけ表示します）', 3500);
+    }
+    S.images.push(m);
+    mountImage(m, URL.createObjectURL(f));
+  }
+  save(); renderImgList();
+}
+$('#fileIn').addEventListener('change', e => { addImages([...e.target.files]); e.target.value = ''; });
+async function initImages() {
+  const keep = [];
+  for (const m of S.images) {
+    let rec = null;
+    try { rec = await idbGet(m.id); } catch (_) {}
+    if (!rec || !rec.buf) continue;
+    keep.push(m);
+    mountImage(m, URL.createObjectURL(new Blob([rec.buf], { type: rec.type || 'image/png' })));
+  }
+  S.images = keep; save(); renderImgList();
+}
+
+/* ---------- カメラ ---------- */
+let stream = null, camBusy = false;
+function camMsg(text, showBtn = true) {
+  $('#camMsgText').textContent = text;
+  $('#camStartBtn').classList.toggle('hidden', !showBtn);
+  $('#camMsg').classList.remove('hidden');
+}
+const hideCamMsg = () => $('#camMsg').classList.add('hidden');
+function stopCamera() {
+  if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+}
+function applyVideo() {
+  const c = S.cam, z = +c.zoom || 1;
+  video.style.objectFit = c.fit;
+  video.style.transform = `scale(${(c.flipX ? -1 : 1) * z},${(c.flipY ? -1 : 1) * z})`;
+}
+async function startCamera() {
+  if (camBusy) return;
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    camMsg('このブラウザではカメラを使えません。Safari で https のアドレスを開いてください。', false); return;
+  }
+  camBusy = true; stopCamera();
+  const v = S.cam.deviceId ? { deviceId: { exact: S.cam.deviceId } } : { facingMode: { ideal: S.cam.facing } };
+  v.width = { ideal: 1920 }; v.height = { ideal: 1080 };
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: v });
+  } catch (e) {
+    camBusy = false;
+    if (S.cam.deviceId && (e.name === 'OverconstrainedError' || e.name === 'NotFoundError')) {
+      S.cam.deviceId = ''; save(); return startCamera();
+    }
+    if (e.name === 'NotAllowedError') camMsg('カメラの使用が許可されていません。「設定」→「Safari」→「カメラ」を「確認」か「許可」にしてから、もう一度押してください。');
+    else if (e.name === 'NotReadableError') camMsg('ほかのアプリ（LINEなど）がカメラを使っています。LINEのカメラをオフにしてから押してください。');
+    else camMsg('カメラを起動できませんでした（' + e.name + '）。もう一度押してください。');
+    return;
+  }
+  video.srcObject = stream;
+  try { await video.play(); } catch (_) {}
+  const track = stream.getVideoTracks()[0];
+  if (track) track.addEventListener('ended', () => { if (stream && stream.getVideoTracks()[0] === track) camMsg('カメラが止まりました。'); });
+  hideCamMsg(); camBusy = false;
+  updateCamInfo(); listDevices();
+}
+function updateCamInfo() {
+  const tr = stream && stream.getVideoTracks()[0];
+  if (!tr) { $('#camInfo').textContent = ''; return; }
+  const s = tr.getSettings ? tr.getSettings() : {};
+  $('#camInfo').textContent = '使用中：' + (tr.label || 'カメラ') + (s.width ? `（${s.width}×${s.height}）` : '');
+}
+async function listDevices() {
+  try {
+    const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
+    const sel = $('#selDevice'); const cur = S.cam.deviceId;
+    sel.textContent = '';
+    const o0 = document.createElement('option'); o0.value = ''; o0.textContent = '自動（外カメラ／内カメラに合わせる）'; sel.appendChild(o0);
+    devs.forEach((d, i) => {
+      const o = document.createElement('option'); o.value = d.deviceId; o.textContent = d.label || ('カメラ ' + (i + 1)); sel.appendChild(o);
+    });
+    sel.value = devs.some(d => d.deviceId === cur) ? cur : '';
+  } catch (_) {}
+}
+$('#camStartBtn').addEventListener('click', () => { camMsg('カメラを準備しています…', false); startCamera(); });
+$('#camRestart').addEventListener('click', () => { startCamera(); toast('カメラを再起動しました'); });
+$('#selDevice').addEventListener('change', e => { S.cam.deviceId = e.target.value; save(); startCamera(); });
+
+/* LINE などから戻ってきたとき、止まっていたら自動で再起動 */
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  keepAwake();
+  const tr = stream && stream.getVideoTracks()[0];
+  if (!tr || tr.readyState === 'ended') { startCamera(); return; }
+  if (tr.muted) setTimeout(() => { const t2 = stream && stream.getVideoTracks()[0]; if (!t2 || t2.muted || t2.readyState === 'ended') startCamera(); }, 1500);
+  else if (video.paused) video.play().catch(() => {});
+});
+
+/* ---------- 画面を消灯させない ---------- */
+let wakeLock = null;
+async function keepAwake() {
+  try {
+    if ('wakeLock' in navigator && document.visibilityState === 'visible' && (!wakeLock || wakeLock.released)) {
+      wakeLock = await navigator.wakeLock.request('screen');
+    }
+  } catch (_) {}
+}
+document.addEventListener('pointerdown', keepAwake, { passive: true });
+
+/* ---------- 設定画面の表示とイベント ---------- */
+function segSync(id, val) { $$(`#${id} button`).forEach(b => b.classList.toggle('on', b.dataset.v === val)); }
+function syncUI() {
+  const t = S.timer, st = S.style, c = S.cam;
+  segSync('modeSeg', t.mode);
+  $('#cdBox').classList.toggle('hidden', t.mode !== 'countdown');
+  $('#clockBox').classList.toggle('hidden', t.mode !== 'clock');
+  $('#runRow').classList.toggle('hidden', t.mode === 'clock');
+  $('#inH').value = t.h; $('#inM').value = t.m; $('#inS').value = t.s;
+  $('#chkOvertime').checked = t.overtime; $('#chkBlink').checked = t.blink;
+  $('#chkClockSec').checked = t.clockSec; $('#chkTap').checked = t.tap; $('#inLabel').value = t.label;
+  $('#selFont').value = st.font; $('#selWeight').value = String(st.weight);
+  $('#rSize').value = st.size; $('#oSize').textContent = st.size;
+  $('#cColor').value = st.color; $('#cOutline').value = st.outlineColor; $('#cBg').value = st.bg;
+  $('#chkOutline').checked = st.outline; $('#rBg').value = st.bgAlpha; $('#oBg').textContent = st.bgAlpha + '%';
+  segSync('facingSeg', c.facing); segSync('fitSeg', c.fit);
+  $('#rZoom').value = c.zoom; $('#oZoom').textContent = (+c.zoom).toFixed(2) + '倍';
+  $('#chkFlipX').checked = c.flipX; $('#chkFlipY').checked = c.flipY;
+  $('#chkHideGear').checked = S.ui.hideGear;
+  document.body.classList.toggle('hidegear', S.ui.hideGear);
+  const k = S.counter;
+  $('#chkCount').checked = k.show; $('#inTotal').value = k.total; $('#selCFmt').value = k.format;
+  $('#chkCTap').checked = k.tap; $('#chkCStop').checked = k.stopTimer;
+  $('#rCSize').value = k.size; $('#oCSize').textContent = k.size;
+  syncRunBtn(); updateCamInfo(); renderCounter();
+}
+
+// フォント一覧
+FONTS.forEach(([v, label]) => { const o = document.createElement('option'); o.value = v; o.textContent = label; $('#selFont').appendChild(o); });
+// プリセット
+[5, 10, 15, 25, 30, 45, 50, 60, 90].forEach(min => {
+  const b = document.createElement('button'); b.type = 'button'; b.textContent = min >= 60 ? (min / 60 === 1 ? '1時間' : '1時間半') : min + '分';
+  b.addEventListener('click', () => {
+    Object.assign(S.timer, { mode: 'countdown', h: Math.floor(min / 60), m: min % 60, s: 0 });
+    save(); resetTimer(); syncUI();
+  });
+  $('#presets').appendChild(b);
+});
+
+$$('#modeSeg button').forEach(b => b.addEventListener('click', () => {
+  if (S.timer.mode === b.dataset.v) return;
+  S.timer.mode = b.dataset.v; save(); resetTimer(); syncUI();
+}));
+[['#inH', 'h', 99], ['#inM', 'm', 59], ['#inS', 's', 59]].forEach(([sel, k, max]) => {
+  $(sel).addEventListener('change', e => { S.timer[k] = clamp(Math.floor(+e.target.value || 0), 0, max); e.target.value = S.timer[k]; save(); render(); });
+});
+const bindChk = (sel, obj, k, after) => $(sel).addEventListener('change', e => { obj()[k] = e.target.checked; save(); after && after(); });
+bindChk('#chkOvertime', () => S.timer, 'overtime', render);
+bindChk('#chkBlink', () => S.timer, 'blink', render);
+bindChk('#chkClockSec', () => S.timer, 'clockSec', render);
+bindChk('#chkTap', () => S.timer, 'tap', applyStyle);
+bindChk('#chkOutline', () => S.style, 'outline', applyStyle);
+bindChk('#chkFlipX', () => S.cam, 'flipX', applyVideo);
+bindChk('#chkFlipY', () => S.cam, 'flipY', applyVideo);
+bindChk('#chkHideGear', () => S.ui, 'hideGear', syncUI);
+$('#inLabel').addEventListener('input', e => { S.timer.label = e.target.value; save(); applyStyle(); });
+
+$('#selFont').addEventListener('change', e => { S.style.font = e.target.value; save(); applyStyle(); });
+$('#selWeight').addEventListener('change', e => { S.style.weight = +e.target.value; save(); applyStyle(); });
+$('#rSize').addEventListener('input', e => { S.style.size = +e.target.value; $('#oSize').textContent = S.style.size; save(); applyStyle(); });
+$('#rBg').addEventListener('input', e => { S.style.bgAlpha = +e.target.value; $('#oBg').textContent = S.style.bgAlpha + '%'; save(); applyStyle(); });
+[['#cColor', 'color'], ['#cOutline', 'outlineColor'], ['#cBg', 'bg']].forEach(([sel, k]) =>
+  $(sel).addEventListener('input', e => { S.style[k] = e.target.value; save(); applyStyle(); }));
+$$('#posGrid button').forEach(b => b.addEventListener('click', () => {
+  const [x, y] = b.dataset.pos.split(',').map(Number);
+  S.style.x = x; S.style.y = y; applyStyle(); fitInside(timerEl, S.style); applyStyle(); save();
+}));
+
+bindChk('#chkCount', () => S.counter, 'show', applyStyle);
+bindChk('#chkCTap', () => S.counter, 'tap', applyStyle);
+bindChk('#chkCStop', () => S.counter, 'stopTimer');
+$('#cPlus').addEventListener('click', () => setCount(C.n + 1));
+$('#cMinus').addEventListener('click', () => setCount(C.n - 1));
+$('#cReset').addEventListener('click', () => setCount(1));
+$('#inTotal').addEventListener('change', e => {
+  S.counter.total = clamp(Math.floor(+e.target.value || 1), 1, 999); e.target.value = S.counter.total;
+  save(); setCount(Math.min(C.n, S.counter.total + 1));
+});
+$('#selCFmt').addEventListener('change', e => { S.counter.format = e.target.value; save(); renderCounter(); });
+$('#rCSize').addEventListener('input', e => { S.counter.size = +e.target.value; $('#oCSize').textContent = S.counter.size; save(); applyStyle(); });
+$$('#cPosGrid button').forEach(b => b.addEventListener('click', () => {
+  const [x, y] = b.dataset.pos.split(',').map(Number);
+  S.counter.x = x; S.counter.y = y; applyStyle(); fitInside(counterEl, S.counter); applyStyle(); save();
+}));
+
+$$('#facingSeg button').forEach(b => b.addEventListener('click', () => {
+  S.cam.facing = b.dataset.v; S.cam.deviceId = ''; S.cam.flipX = b.dataset.v === 'user';
+  save(); applyVideo(); syncUI(); startCamera();
+}));
+$$('#fitSeg button').forEach(b => b.addEventListener('click', () => { S.cam.fit = b.dataset.v; save(); applyVideo(); syncUI(); }));
+$('#rZoom').addEventListener('input', e => { S.cam.zoom = +e.target.value; $('#oZoom').textContent = S.cam.zoom.toFixed(2) + '倍'; save(); applyVideo(); });
+
+$('#resetAll').addEventListener('click', () => {
+  if (!confirm('タイマー・問題数・見た目・カメラ・画像の設定をすべて初期状態に戻しますか？')) return;
+  [...S.images].forEach(removeImage);
+  S = merge(DEFAULTS, {}); S.ui.seenHint = true; save(); resetTimer(); C = { n: 1 }; saveC();
+  applyStyle(); applyVideo(); syncUI(); startCamera();
+});
+
+/* ---------- 起動 ---------- */
+applyStyle(); applyVideo(); syncUI(); render();
+initImages();
+startCamera();
+keepAwake();
+if (firstVisit) { save(); openPanel(); }
+})();
+</script>
+</body>
+</html>
