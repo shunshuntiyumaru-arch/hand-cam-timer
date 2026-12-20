@@ -14,7 +14,7 @@ iPhoneのSafariでこのページを開き、LINEの「画面シェア」で流�
 - 確認できていないこと（特に実機のiPhoneやLINEでの動作）は、未確認だとはっきり書く
 - 変更したら `dev/tests` のテストを実行してから push する
   - 起動：リポジトリ直下で `python3 -m http.server 8765`
-  - 実行：`python3 dev/tests/test_page.py` / `test_eta.py` / `test_tap.py` / `test_guides.py` / `test_zoom.py` / `test_text.py` / `test_live.py` / `test_calendar.py`（Playwright と Chrome の仮カメラを使う）
+  - 実行：`python3 dev/tests/test_page.py` / `test_eta.py` / `test_tap.py` / `test_guides.py` / `test_zoom.py` / `test_text.py` / `test_live.py` / `test_calendar.py` / `test_chat.py`（Playwright と Chrome の仮カメラを使う）
 
 ## 実装済みの機能
 - カメラ：外カメラ／内カメラ・レンズの切り替え、反転、ズーム、表示の合わせ方。LINEから戻ったときにカメラが止まっていたら自動で再起動
@@ -43,6 +43,12 @@ iPhoneのSafariでこのページを開き、LINEの「画面シェア」で流�
   - 読み書きは Firestore の REST。Firebase の部品（`vendor/firebase-app-compat.js` / `firebase-auth-compat.js`、13.5.1、Apache-2.0）はログインのためだけに、配信画面を開いたときに読み込む
   - 視聴用リンクは配信していないときも表示して送れる
   - `test_calendar.py` は Firebase エミュレーター（firebase-tools 14、Java 21 以上）で確認。この環境では Google のログイン画面（apis.google.com）が開けないので、エミュレーターの「Google でログインした扱い」（`?fb=emu` のときだけある `__calTestLogin`）を使う
+- 2026-12-21：視聴者コメント＋PayPay 応援（YouTube のスパチャ風）。このページから直接配信しているときだけ使える
+  - 視聴者側：パスワードが合って視聴が始まると、画面下に名前・コメント・送信と応援ボタン（¥）が出る。応援は名前・金額・PayPay リンク・メッセージを入れて送る。送信は1.5秒に1回まで、名前は localStorage `hct-chatname-v1` に保存
+  - 配信者側：パスワードが合った視聴者からのメッセージだけを受け付ける（10秒に5件まで、名前は20文字・本文は100文字で切る）。応援は金額が1〜100000円であることと、リンクが https でホストが paypay.ne.jp で終わることを確認する。PayPay リンクは配信者の端末（localStorage `hct-sc-v1`）にだけ保存し、視聴者にはリンクを除いて配る。配信画面の「応援（PayPay）」欄で合計と一覧を見られ、リンクを開いて受け取り済みにできる
+  - 表示（配信者・視聴者の両方）：左下にコメントと応援カード、中央に応援を大きく出す（複数あれば順番に。表示時間は金額で伸び、1000円以上は光る）。色は金額の段階で変わる（10000円以上は赤、5000円以上はピンク、2000円以上はオレンジ、1000円以上は黄、500円以上は緑、200円以上はシアン、それ未満は青）。文字は textContent で入れるので HTML として解釈されない
+  - 金額は視聴者の自己申告で、実際に送金されたかはページからは確かめられない
+  - `test_chat.py`（配信1人＋視聴2人）で確認済み、実機は未確認
 
 ## まだ確認できていないこと（実機テストが必要）
 - iPhoneのSafariでカメラを使いながら、LINEの画面シェアをする組み合わせ。LINEが裏に回ったときにSafariがカメラを使えるか、通話の音声に影響しないか
@@ -52,9 +58,9 @@ iPhoneのSafariでこのページを開き、LINEの「画面シェア」で流�
 - このページからの配信：iPhoneのSafariから実際の回線で届くか、長時間（1時間以上）途切れないか、電池と発熱。本番の待ち合わせサーバー（0.peerjs.com）はこの環境からは接続できず未確認
 - スマホの回線（4G/5G）どうしではつながらないことがある。その場合は TURN サーバーが必要
 - 配信予定：iPhone の Safari で Google ログイン（ポップアップ）が開けるか。本番の Firebase（ルールの公開を含む）への読み書き
+- 視聴者コメント＋PayPay 応援：実機（iPhone の Safari など）での表示。PayPay の実際のリンクの形（今は https でホストが paypay.ne.jp で終わることだけを見ている）。金額は視聴者の自己申告で、実際に送金されたかはページからは確かめられない
 
 ## 次にやる候補（ユーザーの判断待ちのものを含む）
-0. 視聴者からのコメント、PayPay の送金を「スパチャ」風に大きく表示する機能（ユーザーの依頼あり。送金額はページからは確かめられないので、視聴者が入力した金額を表示する形になる）
 1. iPadで問題を解く画面と、iPhoneの全身カメラを同時に配信する構成
    - 同じLINEアカウントで、iPhoneとiPadが同じグループ通話に同時に参加できるかは未確認。ユーザーが実機で試す予定
 2. 「カメラなし（タイマーと問題数だけ）」の表示モード
