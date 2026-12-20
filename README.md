@@ -24,10 +24,12 @@ iPhoneのSafariで開いて使います。
 - 本体は `index.html` 1ファイル（HTML/CSS/JS）。GitHub Pages（main / root）で公開
 - 保存先：localStorage `hct-settings-v1`（設定。テキストボックスは `texts` に保存。消したガイドは `ui.hiddenGuides` に `data-guide` の名前で保存）, `hct-timer-v1`（タイマー状態）, `hct-counter-v1`（問題数 `n`=今何問目、`marks`=各問を解き終えた時点のタイマー経過ms、`doneAt`）／画像は IndexedDB `hand-cam-timer`
 - 終了予定：平均ペース＝最後に解き終えた時点の経過時間÷解いた問題数。残り時間＝ペース×(残り問題数−1)＋max(0, ペース−今の問題にかけた時間)
-- テスト（Playwright＋Chrome の仮カメラ）：リポジトリ直下で `python3 -m http.server 8765` を起動し、`python3 dev/tests/test_page.py` / `test_eta.py` / `test_tap.py` / `test_guides.py` / `test_zoom.py` / `test_text.py` / `test_live.py` / `test_calendar.py`
+- テスト（Playwright＋Chrome の仮カメラ）：リポジトリ直下で `python3 -m http.server 8765` を起動し、`python3 dev/tests/test_page.py` / `test_eta.py` / `test_tap.py` / `test_guides.py` / `test_zoom.py` / `test_text.py` / `test_live.py` / `test_chat.py` / `test_audio.py` / `test_calendar.py`
   - `test_tap.py` は指のブレ・長めのタップ・端のタップ・2連続タップ・長押しを実際のタッチ操作で再現
-  - `test_live.py` は手元に PeerJS の待ち合わせサーバーが要る（起動していなければ `npx --yes peer@1.0.2 --port 9000 --host 127.0.0.1` で自動起動）
+  - `test_live.py` / `test_chat.py` / `test_audio.py` は手元に PeerJS の待ち合わせサーバーが要る（起動していなければ `npx --yes peer@1.0.2 --port 9000 --host 127.0.0.1` で自動起動）
   - `test_calendar.py` は Firebase エミュレーターが要る（起動していなければ `npx --yes firebase-tools@14 emulators:start --only auth,firestore --project demo-hct --config dev/firebase/firebase.json` で自動起動。Java 21 以上）
 - 予定：Firestore `calendars/{calId}`（calId＝視聴用リンクの番号＋視聴パスワードのハッシュ）と `owners/{uid}`。ルールは `dev/firebase/firestore.rules`。`?fb=emu` でエミュレーターを使う
 - 配信：PeerJS（`vendor/peerjs.min.js`）。配信する側の ID は localStorage `hct-live-v1`。視聴モードは `#watch=ID`、テスト用に `?sig=ホスト:ポート` で待ち合わせサーバーを差し替えられる。視聴者は3秒ごとに合図を送り、10秒途切れたら抜けたとみなす
+  - 声：視聴側は 'stream' が届くたび（声が映像より後から足されても）`viewerAudio()` で音の有無を確かめ直す。音ありの自動再生が断られたら音なしで流し「タップで音を出す」を出す。配信側はマイクが止まると配信画面に知らせ、「マイクをつなぎ直す」で各視聴者への声を差し替える（`test_audio.py`）
+- コメント・応援：視聴者から DataConnection で `{t:'chat'}` / `{t:'sc'}` を送り、配信側が確かめてから全員に配る（10秒に5件まで、名前20字・本文100字）。応援は金額1〜100000円と PayPay のリンク（https で paypay.ne.jp）を確かめ、リンクは配信側の localStorage `hct-sc-v1` にだけ残して視聴者には配らない（`test_chat.py`）
   - フォントの読み込み確認に `document.fonts.check()` は使わない。Google Fonts は区切りファイルが重なっていて、表示に使われない側が未読込のまま残るため常に false になる（`test_page.py` は FontFace の status で判定）

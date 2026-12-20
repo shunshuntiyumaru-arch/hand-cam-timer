@@ -67,7 +67,7 @@ body:not(.edit) .textov.empty{display:none}
   width:48px;height:48px;border-radius:50%;border:none;background:rgba(0,0,0,.5);color:#fff;opacity:.55;z-index:50;
   display:flex;align-items:center;justify-content:center;padding:0;touch-action:manipulation}
 body.edit #gear, body.hidegear:not(.edit) #gear{display:none}
-#soundBtn{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:70;
+#soundBtn{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:70;
   font:inherit;font-size:16px;font-weight:700;padding:12px 22px;border:none;border-radius:999px;background:rgba(0,0,0,.75);color:#fff}
 #liveBadge{position:fixed;left:calc(12px + env(safe-area-inset-left));top:calc(12px + env(safe-area-inset-top));z-index:55;
   display:none;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:rgba(0,0,0,.55);
@@ -87,6 +87,8 @@ body.viewer #camMsgText{white-space:pre-line}
 .phead .live.on .dot{background:#ff3b5c}
 .livestat{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:700;margin:4px 0 10px}
 .livestat .lc{margin-left:auto;font-weight:400;color:#ccd}
+#micWarn{margin:4px 0 10px;padding:10px 12px;border-radius:12px;background:rgba(255,80,80,.14);border:1px solid rgba(255,100,100,.45);font-size:14px;line-height:1.5}
+#micWarn button{display:block;margin-top:8px;width:100%}
 #liveUrl{display:block;width:100%;font-size:13px;color:#ccd}
 .calh{margin-top:22px!important;padding-top:14px;border-top:1px solid rgba(255,255,255,.08)}
 .calwho{display:flex;align-items:center;gap:8px;font-size:13px;color:#aab;margin:4px 0 8px}
@@ -468,6 +470,7 @@ p[data-guide],li[data-guide]{position:relative;padding-right:30px}
       <div id="liveOn" class="hidden">
         <div class="livestat"><span class="dot"></span><span id="liveStatus"></span><span class="lc">視聴 <b id="liveCount">0</b>人</span></div>
         <label class="chk" id="micMuteRow"><input type="checkbox" id="chkMicMute">マイクをミュート</label>
+        <div id="micWarn" class="hidden"><span id="micWarnText"></span><button type="button" id="micRetry">マイクをつなぎ直す</button></div>
         <div class="row"><button type="button" class="danger" id="liveStop">配信を止める</button></div>
       </div>
       <p class="note" data-guide="live-note">視聴は3人程度まで。配信中は Safari をこの画面のまま開いておいてください（ほかのアプリに切り替えると、映像と声が止まります）。</p>
@@ -1137,6 +1140,7 @@ async function startCamera() {
   hideCamMsg(); camBusy = false;
   updateCamInfo(); listDevices();
   liveReplaceVideo();
+  if (live.peer && S.live.mic && (!live.mic || live.mic.readyState === 'ended')) micRetry();   // カメラを取り直すとマイクが止まることがある
 }
 function updateCamInfo() {
   const tr = stream && stream.getVideoTracks()[0];
@@ -1165,6 +1169,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible') return;
   keepAwake();
   if (WATCH) return;
+  if (live.peer && S.live.mic && live.mic && live.mic.readyState === 'ended') micRetry();
   const tr = stream && stream.getVideoTracks()[0];
   if (!tr || tr.readyState === 'ended') { startCamera(); return; }
   if (tr.muted) setTimeout(() => { const t2 = stream && stream.getVideoTracks()[0]; if (!t2 || t2.muted || t2.readyState === 'ended') startCamera(); }, 1500);
@@ -1403,6 +1408,7 @@ function liveUI(state, text) {
   $('#liveUrl').value = watchUrl();
   $('#chkMicMute').checked = !!(live.mic && !live.mic.enabled);
   $('#micMuteRow').classList.toggle('hidden', !live.mic);
+  micState();
   $('#chkMic').checked = S.live.mic; $('#chkMic').disabled = state !== 'off';
   if (document.activeElement !== $('#inLivePass')) $('#inLivePass').value = S.live.pass;
 }
@@ -1412,14 +1418,46 @@ async function liveStart() {
   if (!stream) { toast('先にカメラを起動してください'); return; }
   if (!normPass(S.live.pass)) { toast('先に視聴パスワードを決めてください'); $('#inLivePass').focus(); return; }
   liveUI('wait');
-  if (S.live.mic) {
-    try {
-      const a = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
-      live.mic = a.getAudioTracks()[0] || null;
-    } catch (e) { toast('マイクを使えませんでした。声なしで配信します', 3500); live.mic = null; }
-  }
+  if (S.live.mic && !await micGet()) toast('マイクを使えませんでした。声なしで配信します', 3500);
   livePeer(0);
 }
+/* マイク：取りに行き、止まったら配信画面に知らせる */
+async function micGet() {
+  try {
+    const a = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
+    const t = a.getAudioTracks()[0] || null;
+    if (!t) return false;
+    const was = live.mic, muteOn = !!(was && !was.enabled);
+    if (was && was !== t) was.stop();
+    t.enabled = !muteOn;
+    live.mic = t;
+    ['ended', 'mute', 'unmute'].forEach(ev => t.addEventListener(ev, micState));
+    micState();
+    return true;
+  } catch (e) { live.mic = live.mic && live.mic.readyState === 'live' ? live.mic : null; micState(); return false; }
+}
+function micState() {
+  const t = live.mic, on = live.state !== 'off' && S.live.mic;
+  let msg = '';
+  if (on && !t) msg = 'マイクを使えていません。視聴者に声は届いていません。';
+  else if (on && t.readyState === 'ended') msg = 'マイクが止まりました。視聴者に声は届いていません。';
+  else if (on && t.muted) msg = 'マイクの音が入ってきていません。ほかのアプリ（通話・画面収録など）がマイクを使っているかもしれません。';
+  $('#micWarnText').textContent = msg;
+  $('#micWarn').classList.toggle('hidden', !msg);
+}
+/* マイクを取り直したら、各視聴者へ送っている声も差し替える */
+async function micRetry() {
+  if (!await micGet()) { toast('マイクを使えませんでした。Safari のマイクの許可を確認してください', 4000); return; }
+  live.viewers.forEach(v => {
+    const pc = v.call && v.call.peerConnection; if (!pc) return;
+    pc.getTransceivers().forEach(tr => {
+      if (tr.receiver && tr.receiver.track && tr.receiver.track.kind === 'audio' && tr.sender.track !== live.mic) tr.sender.replaceTrack(live.mic).catch(() => {});
+    });
+  });
+  liveUI(live.state);
+  toast('マイクをつなぎ直しました');
+}
+$('#micRetry').addEventListener('click', micRetry);
 function livePeer(tries) {
   const peer = new Peer(liveId(), PEER_OPTS);
   live.peer = peer;
@@ -1546,6 +1584,21 @@ function startViewer() {
   $('#watchPass').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) go(); });
   $('#soundBtn').addEventListener('click', () => { video.muted = false; video.play().catch(() => {}); $('#soundBtn').classList.add('hidden'); });
 }
+/* 声が届いていれば音を出す。自動で音を出せないとき（iPhone の Safari など）は、音なしで流して「タップで音を出す」を出す */
+function viewerAudio() {
+  const rs = video.srcObject; if (!rs) return;
+  const hasAudio = rs.getAudioTracks().length > 0;
+  if (!hasAudio) { video.muted = true; $('#soundBtn').classList.add('hidden'); video.play().catch(() => {}); return; }
+  if (!video.muted && !video.paused) { $('#soundBtn').classList.add('hidden'); return; }   // もう音ありで流れている
+  video.muted = false;
+  video.play().then(() => {
+    if (!video.muted) $('#soundBtn').classList.add('hidden');
+  }).catch(e => {
+    if (e.name !== 'NotAllowedError') return;          // 別の読み込みで中断されただけなら、そちらで再生される
+    video.muted = true; video.play().catch(() => {});
+    $('#soundBtn').classList.remove('hidden');
+  });
+}
 function viewerAsk(text) {                             // パスワードの入力欄とボタンを出す
   clearTimeout(VW.retry);
   camMsg(text, true);
@@ -1564,18 +1617,14 @@ function viewerConnect() {
   peer.on('open', viewerTry);
   peer.on('call', call => {
     call.answer();                                     // こちらからは何も送らない（受信だけ）
-    call.on('stream', rs => {                          // 映像と声で2回届くことがあるので、同じものなら何もしない
-      if (video.srcObject === rs) return;
-      video.srcObject = rs;
-      hideCamMsg();
-      const hasAudio = rs.getAudioTracks().length > 0;
-      video.muted = !hasAudio;
-      $('#soundBtn').classList.add('hidden');
-      video.play().catch(e => {
-        if (e.name !== 'NotAllowedError') return;      // 別の読み込みで中断されただけなら、そちらで再生される
-        video.muted = true; video.play().catch(() => {});   // 音ありの自動再生が止められた：音なしで流し、ボタンで音を出す
-        if (hasAudio) $('#soundBtn').classList.remove('hidden');
-      });
+    call.on('stream', rs => {                          // 映像と声で2回届く。声は映像より後から足されることがあるので、毎回音を確かめ直す
+      if (video.srcObject !== rs) {
+        video.srcObject = rs;
+        hideCamMsg();
+        rs.addEventListener('addtrack', viewerAudio);
+        rs.addEventListener('removetrack', viewerAudio);
+      }
+      viewerAudio();
     });
     call.on('close', () => viewerWait('配信が止まりました。再開すると自動でつながります'));
   });
