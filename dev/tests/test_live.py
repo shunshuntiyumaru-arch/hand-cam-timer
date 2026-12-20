@@ -7,6 +7,7 @@ from playwright.async_api import async_playwright
 SIG = "127.0.0.1:9000"
 URL = f"http://localhost:8765/index.html?sig={SIG}"
 SHOTS = "dev/tests/shots"
+PASS = "革命の部屋"
 results = []
 def check(name, cond, extra=""):
     results.append(bool(cond))
@@ -49,6 +50,11 @@ async def main():
         await host.click("#liveBtn")
         check("live pane opens", await host.is_visible("#liveStart"))
         check("mic on by default", await host.is_checked("#chkMic"))
+        # パスワードを決めないと始められない
+        await host.click("#liveStart"); await host.wait_for_timeout(500)
+        check("cannot start without password", await host.text_content("#liveStatus") in ("", None) and await host.is_visible("#liveStart"))
+        await host.fill("#inLivePass", PASS)
+        check("password saved on host", await host.evaluate("JSON.parse(localStorage.getItem('hct-settings-v1')).live.pass") == PASS)
         await host.click("#liveStart")
         ok = await wait_for(host, "document.getElementById('liveStatus').textContent === '配信中'")
         check("host goes on air", ok, await host.text_content("#liveStatus"))
@@ -62,7 +68,9 @@ async def main():
             c = await b.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
             v = await c.new_page(); v.on("pageerror", lambda e, i=i: errs.append(f"viewer{i}: " + str(e)))
             await v.goto(link); await v.wait_for_timeout(600)
-            check(f"viewer{i}: start button", await v.is_visible("#camStartBtn"))
+            check(f"viewer{i}: password box", await v.is_visible("#watchPass") and await v.is_visible("#camStartBtn"))
+            check(f"viewer{i}: nothing shown before password", not await v.is_visible("#counter"))
+            await v.fill("#watchPass", PASS)
             await v.click("#camStartBtn")
             viewers.append(v)
         for i, v in enumerate(viewers):
@@ -75,6 +83,36 @@ async def main():
         ok = await wait_for(host, "document.getElementById('liveCount').textContent === '3'")
         check("host counts 3 viewers", ok, await host.text_content("#liveCount"))
         v0 = viewers[0]
+        # 間違ったパスワードでは何も届かない。入れ直せば見られる
+        bc = await b.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
+        bad = await bc.new_page(); bad.on("pageerror", lambda e: errs.append("bad: " + str(e)))
+        await bad.goto(link); await bad.wait_for_timeout(600)
+        await bad.fill("#watchPass", "ちがう"); await bad.click("#camStartBtn")
+        ok = await wait_for(bad, "document.getElementById('camMsgText').textContent === 'パスワードが違います'", 10000)
+        check("wrong password rejected", ok, await bad.text_content("#camMsgText"))
+        await bad.wait_for_timeout(1500)
+        check("no video with wrong password", await bad.evaluate("document.getElementById('video').videoWidth") == 0
+              and await bad.evaluate("!document.getElementById('video').srcObject"))
+        check("no state with wrong password", not await bad.evaluate("document.body.classList.contains('synced')"))
+        check("not counted on host", await host.text_content("#liveCount") == "3")
+        check("password box shown again", await bad.is_visible("#watchPass"))
+        # 何回間違えても締め出さない：あと2回間違えてから、正しく入れれば見られる
+        for i in range(2):
+            await bad.fill("#watchPass", f"ちがう{i}"); await bad.click("#camStartBtn")
+            ok = await wait_for(bad, "document.getElementById('camMsgText').textContent === 'パスワードが違います' && !document.getElementById('watchPass').classList.contains('hidden')", 10000)
+            check(f"wrong again #{i + 2} rejected, can retry", ok)
+        await bad.fill("#watchPass", PASS); await bad.click("#camStartBtn")
+        ok = await wait_for(bad, "document.getElementById('video').videoWidth > 0", 20000)
+        check("correct after 3 wrong tries works", ok)
+        await bc.close()
+        await wait_for(host, "document.getElementById('liveCount').textContent === '3'", 20000)
+        # 合ったパスワードは覚えていて、開き直すと入力欄に入っている
+        await v0.reload(); await v0.wait_for_timeout(800)
+        check("password remembered", await v0.input_value("#watchPass") == PASS)
+        await v0.click("#camStartBtn")
+        ok = await wait_for(v0, "document.getElementById('video').videoWidth > 0")
+        check("rejoin with remembered password", ok)
+        await wait_for(host, "document.getElementById('liveCount').textContent === '3'", 20000)
         check("viewer: no settings button", not await v0.is_visible("#gear"))
         check("viewer: text box synced", await v0.text_content("#texts .textov") == "今日の目標")
         check("viewer: own storage untouched", await v0.evaluate("localStorage.getItem('hct-settings-v1')") is None)
