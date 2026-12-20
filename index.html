@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="viewport" id="vp" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -23,7 +23,7 @@
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:var(--ui-font);color:#fff;
   -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;
-  -webkit-text-size-adjust:100%}
+  -webkit-text-size-adjust:100%;touch-action:manipulation}
 .hidden{display:none!important}
 
 /* ===== 画面（配信に映る部分） ===== */
@@ -704,6 +704,27 @@ stage.addEventListener('pointermove', e => {
 ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => stage.addEventListener(ev, () => { if (lp) { clearTimeout(lp.t); lp = null; } }));
 stage.addEventListener('contextmenu', e => e.preventDefault());
 document.addEventListener('gesturestart', e => e.preventDefault());
+
+/* ---------- ダブルタップでの拡大を防ぐ ---------- */
+// 1) CSS の touch-action:manipulation と viewport の maximum-scale=1 で止める（上で設定済み）
+// 2) それでも拡大されることがあるので、0.35秒以内の2回目のタップの既定動作を止める。
+//    ボタン・入力欄は click が消えないように対象外（ボタン側は touch-action で止まる）。
+//    配信中のタイマー・問題数は pointer イベントで判定しているので、ここで止めても数え漏れない。
+let lastTouchEnd = 0;
+document.addEventListener('touchend', e => {
+  const now = Date.now();
+  if (now - lastTouchEnd < 350 && e.cancelable && !e.target.closest('button,input,select,textarea,label,a')) e.preventDefault();
+  lastTouchEnd = now;
+}, { passive: false });
+// 3) それでも拡大されてしまったら、すぐに元の大きさに戻す
+if (window.visualViewport) {
+  const vp = $('#vp'), vpBase = vp.content;
+  visualViewport.addEventListener('resize', () => {
+    if (visualViewport.scale <= 1.01) return;
+    vp.content = vpBase + ', minimum-scale=1';
+    setTimeout(() => { vp.content = vpBase; }, 300);
+  });
+}
 
 /* ---------- 画像（IndexedDB に保存） ---------- */
 let dbp = null;
