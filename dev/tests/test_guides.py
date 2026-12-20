@@ -1,0 +1,72 @@
+import asyncio, sys
+from playwright.async_api import async_playwright
+
+URL = "http://localhost:8765/index.html"
+SHOTS = "dev/tests/shots"
+results = []
+def check(name, cond, extra=""):
+    results.append((name, bool(cond), extra))
+    print(("PASS " if cond else "FAIL ") + name + (("  " + str(extra)) if extra else ""))
+
+VISIBLE = "[...document.querySelectorAll('[data-guide]')].filter(e => !e.classList.contains('hidden')).length"
+
+async def main():
+    async with async_playwright() as p:
+        b = await p.chromium.launch(executable_path="/usr/bin/google-chrome", args=[
+            "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"])
+        ctx = await b.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2,
+                                  is_mobile=True, has_touch=True, permissions=["camera"])
+        pg = await ctx.new_page()
+        errors = []
+        pg.on("pageerror", lambda e: errors.append(str(e)))
+        await pg.goto(URL); await pg.wait_for_timeout(2000)
+
+        total = await pg.evaluate("document.querySelectorAll('[data-guide]').length")
+        check("guides found", total >= 10, total)
+        check("all guides visible at first", await pg.evaluate(VISIBLE) == total)
+
+        # 1つだけ×で消す（「使い方」の「位置は画面に対する割合…」）
+        await pg.click(".tab[data-pane=p-help]"); await pg.wait_for_timeout(200)
+        await pg.screenshot(path=f"{SHOTS}/g1-help-before.png")
+        await pg.tap("li[data-guide=tip-pos] .gx"); await pg.wait_for_timeout(500)
+        check("tip-pos hidden", await pg.evaluate("document.querySelector('[data-guide=tip-pos]').classList.contains('hidden')"))
+        check("other tips still visible", await pg.evaluate("!document.querySelector('[data-guide=tip-lock]').classList.contains('hidden')"))
+        check("tap on x did not close panel", await pg.evaluate("document.body.classList.contains('edit')"))
+        info = await pg.text_content("#wipeInfo")
+        check("count updated", info == f"ガイド {total-1}件", info)
+        check("undo button shown", await pg.is_visible("#unwipeBtn"))
+
+        # 開き直しても消えたまま
+        await pg.reload(); await pg.wait_for_timeout(1500)
+        check("hidden persists after reload", await pg.evaluate("document.querySelector('[data-guide=tip-pos]').classList.contains('hidden')"))
+
+        # 証拠隠滅でまとめて消す
+        await pg.evaluate("document.body.classList.contains('edit') || document.getElementById('gear').click()")
+        await pg.wait_for_timeout(200)
+        await pg.click(".tab[data-pane=p-help]")
+        await pg.tap("#wipeBtn"); await pg.wait_for_timeout(1500)
+        check("all guides hidden", await pg.evaluate(VISIBLE) == 0, await pg.evaluate(VISIBLE))
+        check("tips heading hidden", await pg.evaluate("document.getElementById('tipsHead').classList.contains('hidden')"))
+        check("steps still shown", await pg.is_visible("#p-help ol"))
+        check("wipe button disabled", await pg.evaluate("document.getElementById('wipeBtn').disabled"))
+        await pg.screenshot(path=f"{SHOTS}/g2-help-after.png")
+        await pg.click(".tab[data-pane=p-count]"); await pg.wait_for_timeout(200)
+        check("count pane note gone", not await pg.is_visible("[data-guide=eta]"))
+        check("pace info kept", await pg.evaluate("!!document.getElementById('paceInfo')"))
+        await pg.click(".tab[data-pane=p-style]"); await pg.wait_for_timeout(200)
+        lbl = await pg.evaluate("document.querySelector('#posGrid').parentElement.firstChild.textContent.trim()")
+        check("inline guide gone, label kept", not await pg.is_visible("[data-guide=pos-drag]") and lbl == "位置", lbl)
+
+        # 元に戻す
+        await pg.click(".tab[data-pane=p-help]")
+        await pg.tap("#unwipeBtn"); await pg.wait_for_timeout(300)
+        check("undo restores all", await pg.evaluate(VISIBLE) == total)
+        check("undo button hidden again", not await pg.is_visible("#unwipeBtn"))
+
+        check("no page errors", not errors, errors)
+        await b.close()
+    ok = sum(1 for r in results if r[1])
+    print(f"{ok}/{len(results)} passed")
+    sys.exit(0 if ok == len(results) else 1)
+
+asyncio.run(main())
