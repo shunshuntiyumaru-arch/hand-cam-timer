@@ -122,6 +122,7 @@ input[type=color]{width:100%;height:40px;border:1px solid #4a4e5c;border-radius:
 .posgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:6px}
 .pbody .posgrid button{padding:9px 4px;font-size:14px}
 .note{font-size:13px;color:#99a;line-height:1.6;margin:8px 0}
+.note:empty,.note.na{display:none}
 .filebtn{display:block;text-align:center;font-size:16px;font-weight:700;padding:12px;border-radius:10px;
   background:var(--accent);color:#001018;position:relative;overflow:hidden}
 .filebtn input{position:absolute;inset:0;opacity:0;width:100%;height:100%}
@@ -262,6 +263,7 @@ p[data-guide],li[data-guide]{position:relative;padding-right:30px}
       </div>
       <label class="field" id="paceLabel">1問あたりの目安（分）<input type="number" id="inPace" min="0.5" max="600" step="0.5" inputmode="decimal"></label>
       <p class="note" id="paceInfo"></p>
+      <p class="note na" data-guide="pace-first" id="paceFirst">最初の1問が終わるまでは、目安の時間で計算します。</p>
       <p class="note" data-guide="eta">計算には<b>タイマー（ストップウォッチかカウントダウン）の経過時間</b>を使います。休憩中はタイマーを一時停止すると、予想がずれにくくなります。タイマーが「現在時刻」のときは目安の時間で計算します。</p>
       <label class="field">大きさ<output id="oCSize"></output><input type="range" id="rCSize" min="3" max="30" step="0.5"></label>
       <div class="field">位置<span class="gi" data-guide="cpos-drag">（画面上で指でドラッグしても動かせます）</span>
@@ -320,15 +322,15 @@ p[data-guide],li[data-guide]{position:relative;padding-right:30px}
     </section>
 
     <section class="pane" id="p-help">
-      <h3>LINEで配信する手順</h3>
-      <ol>
-        <li>このページでカメラ・タイマー・画像を整えて「完了」</li>
-        <li>LINEでビデオ通話を始め、<b>LINEのカメラはオフ</b>にする</li>
-        <li>「画面シェア」→「自分の画面」→「ブロードキャストを開始」</li>
-        <li>このページに戻る（カメラが止まっていたら「カメラを再起動」）</li>
-        <li>配信中は<b>タイマーをタップ</b>でスタート／一時停止、<b>問題数をタップ</b>で次の問題へ（長押しで1問戻す）、<b>何もないところを長押し</b>で設定を開く</li>
+      <h3 data-guide-head="stepsList">LINEで配信する手順</h3>
+      <ol id="stepsList">
+        <li data-guide="step-1">このページでカメラ・タイマー・画像を整えて「完了」</li>
+        <li data-guide="step-2">LINEでビデオ通話を始め、<b>LINEのカメラはオフ</b>にする</li>
+        <li data-guide="step-3">「画面シェア」→「自分の画面」→「ブロードキャストを開始」</li>
+        <li data-guide="step-4">このページに戻る（カメラが止まっていたら「カメラを再起動」）</li>
+        <li data-guide="step-5">配信中は<b>タイマーをタップ</b>でスタート／一時停止、<b>問題数をタップ</b>で次の問題へ（長押しで1問戻す）、<b>何もないところを長押し</b>で設定を開く</li>
       </ol>
-      <h3 id="tipsHead">コツ</h3>
+      <h3 data-guide-head="tipsList">コツ</h3>
       <ul id="tipsList">
         <li data-guide="tip-focus">集中モードをオンにして通知を止める（通知も相手に映ります）</li>
         <li data-guide="tip-lock">「設定」→「画面表示と明るさ」→「自動ロック」を「なし」にすると画面が消えません</li>
@@ -675,9 +677,10 @@ function renderEta() {
     const e = etaInfo();
     const info = e.done ? '全問終了しました。'
       : e.src === 'auto' ? `今の平均ペース：1問 ${paceText(e.pace)}（${e.solved}問終了）`
-      : S.counter.paceMode === 'auto' ? '最初の1問が終わるまでは、目安の時間で計算します。'
+      : S.counter.paceMode === 'auto' ? ''
       : `1問 ${paceText(e.pace || 0)} で計算しています。`;
     if ($('#paceInfo').textContent !== info) $('#paceInfo').textContent = info;
+    $('#paceFirst').classList.toggle('na', !(!e.done && e.src !== 'auto' && S.counter.paceMode === 'auto'));
   }
 }
 setInterval(renderEta, 500);
@@ -1008,8 +1011,9 @@ const hiddenGuides = () => new Set(S.ui.hiddenGuides);
 function applyGuides() {
   const h = hiddenGuides();
   guideEls.forEach(el => { el.classList.toggle('hidden', h.has(el.dataset.guide)); el.classList.remove('vanish'); });
-  // コツが全部消えたら見出しも消す
-  $('#tipsHead').classList.toggle('hidden', !$$('#tipsList > li').some(li => !li.classList.contains('hidden')));
+  // 手順・コツが全部消えたら見出しも消す
+  $$('[data-guide-head]').forEach(h => h.classList.toggle('hidden',
+    !$$('#' + h.dataset.guideHead + ' > li').some(li => !li.classList.contains('hidden'))));
   const left = guideEls.length - guideEls.filter(el => h.has(el.dataset.guide)).length;
   $('#wipeBtn').disabled = left === 0;
   $('#wipeInfo').textContent = left ? `ガイド ${left}件` : 'ガイドなし';

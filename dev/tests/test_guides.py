@@ -25,6 +25,10 @@ async def main():
         check("guides found", total >= 10, total)
         check("all guides visible at first", await pg.evaluate(VISIBLE) == total)
 
+        await pg.click(".tab[data-pane=p-count]"); await pg.wait_for_timeout(300)
+        check("pace-first message shown before 1st problem", await pg.is_visible("#paceFirst"))
+        check("pace info empty before 1st problem", (await pg.text_content("#paceInfo")) == "")
+
         # 1つだけ×で消す（「使い方」の「位置は画面に対する割合…」）
         await pg.click(".tab[data-pane=p-help]"); await pg.wait_for_timeout(200)
         await pg.screenshot(path=f"{SHOTS}/g1-help-before.png")
@@ -46,13 +50,14 @@ async def main():
         await pg.click(".tab[data-pane=p-help]")
         await pg.tap("#wipeBtn"); await pg.wait_for_timeout(1500)
         check("all guides hidden", await pg.evaluate(VISIBLE) == 0, await pg.evaluate(VISIBLE))
-        check("tips heading hidden", await pg.evaluate("document.getElementById('tipsHead').classList.contains('hidden')"))
-        check("steps still shown", await pg.is_visible("#p-help ol"))
+        check("tips heading hidden", await pg.evaluate("document.querySelector('[data-guide-head=tipsList]').classList.contains('hidden')"))
+        check("steps heading hidden", await pg.evaluate("document.querySelector('[data-guide-head=stepsList]').classList.contains('hidden')"))
+        check("settings in help still shown", await pg.is_visible("#chkHideGear"))
         check("wipe button disabled", await pg.evaluate("document.getElementById('wipeBtn').disabled"))
         await pg.screenshot(path=f"{SHOTS}/g2-help-after.png")
         await pg.click(".tab[data-pane=p-count]"); await pg.wait_for_timeout(200)
         check("count pane note gone", not await pg.is_visible("[data-guide=eta]"))
-        check("pace info kept", await pg.evaluate("!!document.getElementById('paceInfo')"))
+        check("pace-first message gone", not await pg.is_visible("#paceFirst"))
         await pg.click(".tab[data-pane=p-style]"); await pg.wait_for_timeout(200)
         lbl = await pg.evaluate("document.querySelector('#posGrid').parentElement.firstChild.textContent.trim()")
         check("inline guide gone, label kept", not await pg.is_visible("[data-guide=pos-drag]") and lbl == "位置", lbl)
