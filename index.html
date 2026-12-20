@@ -1574,10 +1574,10 @@ function startViewer() {
   const go = () => {
     const pw = $('#watchPass').value;
     if (!normPass(pw)) { $('#watchPass').focus(); return; }
-    VW.pass = pw; VW.blocked = false;
+    VW.pass = pw; VW.blocked = false; VW.ok = false;
     viewerSchedule();
     $('#watchPass').classList.add('hidden');
-    camMsg('配信につないでいます…', false);
+    camMsg('パスワードを確かめています…', false);
     if (!VW.peer) viewerConnect(); else viewerTry();
   };
   $('#camStartBtn').addEventListener('click', go);
@@ -1604,7 +1604,7 @@ function viewerAsk(text) {                             // パスワードの入�
   camMsg(text, true);
   $('#watchPass').classList.remove('hidden');
 }
-const VW = { peer: null, conn: null, retry: 0, ping: 0, lastTexts: '', pass: '', blocked: false };
+const VW = { peer: null, conn: null, retry: 0, ping: 0, lastTexts: '', pass: '', blocked: false, ok: false, slow: 0 };
 window.addEventListener('pagehide', () => { if (VW.conn) try { VW.conn.close(); } catch (_) {} });
 function viewerWait(text) {
   viewerChatUI(false);
@@ -1630,7 +1630,7 @@ function viewerConnect() {
   });
   peer.on('disconnected', () => setTimeout(() => { if (VW.peer === peer && !peer.destroyed && peer.disconnected) peer.reconnect(); }, 2000));
   peer.on('error', e => {
-    if (e.type === 'peer-unavailable') viewerWait('配信を待っています…\n始まると自動でつながります');
+    if (e.type === 'peer-unavailable') viewerWait(VW.ok ? '配信を待っています…\n始まると自動でつながります' : '配信を待っています…\nパスワードは配信が始まってから確かめます');
     else if (e.type === 'network' || e.type === 'server-error' || e.type === 'socket-error' || e.type === 'socket-closed') {
       if (!VW.blocked) camMsg('待ち合わせサーバーにつながりません。つなぎ直しています…', false);
       setTimeout(() => {                             // 5秒おきに、待ち合わせサーバーへのつなぎ直しを試す
@@ -1644,10 +1644,17 @@ function viewerTry() {
   clearTimeout(VW.retry);
   if (!VW.peer || VW.peer.destroyed) return;
   if (VW.peer.disconnected) { VW.retry = setTimeout(viewerTry, 3000); return; }
-  if (VW.conn) { try { VW.conn.close(); } catch (_) {} }
+  if (VW.conn) { const old = VW.conn; VW.conn = null; try { old.close(); } catch (_) {} }   // 先に外す（閉じたときの「配信が止まりました」を出さない）
   const conn = VW.peer.connect(WATCH, { reliable: true }); VW.conn = conn;
   conn.on('data', viewerData);
+  clearTimeout(VW.slow);
+  VW.slow = setTimeout(() => {                         // 配信は見つかったのに、配信者のスマホと直接つながらない（回線の相性）
+    if (VW.conn !== conn || conn.open || VW.blocked) return;
+    camMsg('配信者のスマホにつながりません。つなぎ直しています…\n回線の相性でつながらないことがあります。Wi-Fi とモバイル回線を切り替えると、つながることがあります', false);
+    viewerTry();
+  }, 12000);
   conn.on('open', () => {
+    clearTimeout(VW.slow);
     conn.send({ t: 'hello', pass: VW.pass });
     clearInterval(VW.ping);
     VW.ping = setInterval(() => { if (conn.open) try { conn.send({ t: 'ping' }); } catch (_) {} }, 3000);
@@ -1658,13 +1665,13 @@ function viewerData(msg) {
   if (!msg || !msg.t) return;
   if (msg.t === 'full') { VW.blocked = true; clearTimeout(VW.retry); camMsg('視聴できる人数がいっぱいです。少し待ってから開き直してください', false); return; }
   if (msg.t === 'badpass') {
-    VW.blocked = true;
+    VW.blocked = true; VW.ok = false; clearTimeout(VW.slow);
     const P = readJSON(PKEY) || {}; delete P[WATCH]; writeJSON(PKEY, P);
     $('#watchPass').value = '';
     $('#schedBox').classList.add('hidden');
     viewerAsk('パスワードが違います'); $('#watchPass').focus(); return;
   }
-  if (msg.t === 'welcome') { const P = readJSON(PKEY) || {}; P[WATCH] = VW.pass; writeJSON(PKEY, P); viewerChatUI(true); return; }
+  if (msg.t === 'welcome') { VW.ok = true; const P = readJSON(PKEY) || {}; P[WATCH] = VW.pass; writeJSON(PKEY, P); viewerChatUI(true); return; }
   if (msg.t === 'chat' || msg.t === 'sc') { chatShow(msg); return; }
   if (msg.t === 'bye') { viewerWait('配信が止まりました。再開すると自動でつながります'); return; }
   if (msg.t === 'img') {
@@ -1892,6 +1899,7 @@ async function viewerSchedule() {
   if (!VW.pass) { box.classList.add('hidden'); return; }
   let doc = null;
   try { doc = await fsGet('calendars/' + await calIdFor(WATCH, VW.pass)); } catch (_) { return; }
+  if (!doc && !VW.ok && (readJSON(PKEY) || {})[WATCH] !== VW.pass) { box.classList.add('hidden'); return; }
   const list = upcoming(doc && Array.isArray(doc.events) ? doc.events : []).slice(0, 5);
   const ul = $('#schedList'); ul.textContent = '';
   if (!list.length) {
