@@ -14,7 +14,7 @@ iPhoneのSafariでこのページを開き、LINEの「画面シェア」で流�
 - 確認できていないこと（特に実機のiPhoneやLINEでの動作）は、未確認だとはっきり書く
 - 変更したら `dev/tests` のテストを実行してから push する
   - 起動：リポジトリ直下で `python3 -m http.server 8765`
-  - 実行：`python3 dev/tests/test_page.py` / `test_eta.py` / `test_tap.py` / `test_guides.py` / `test_zoom.py` / `test_text.py` / `test_live.py` / `test_chat.py` / `test_audio.py` / `test_viewer_msg.py` / `test_dup.py` / `test_reconnect.py` / `test_calendar.py`（Playwright と Chrome の仮カメラを使う）
+  - 実行：`python3 dev/tests/test_page.py` / `test_eta.py` / `test_tap.py` / `test_guides.py` / `test_zoom.py` / `test_text.py` / `test_live.py` / `test_chat.py` / `test_audio.py` / `test_viewer_msg.py` / `test_dup.py` / `test_reconnect.py` / `test_remember.py` / `test_calendar.py`（Playwright と Chrome の仮カメラを使う）
 
 ## 実装済みの機能
 - カメラ：外カメラ／内カメラ・レンズの切り替え、反転、ズーム、表示の合わせ方。LINEから戻ったときにカメラが止まっていたら自動で再起動
@@ -34,7 +34,7 @@ iPhoneのSafariでこのページを開き、LINEの「画面シェア」で流�
   - 配信する側：設定画面の上の「配信」→「配信を始める」。視聴用リンク（`#watch=ID`）を「リンクを送る」で共有。声あり/なし、マイクのミュート、「新しいリンクにする」
   - 視聴する側：同じ `index.html` を視聴モードで開く。カメラ映像と声は WebRTC で直接届き、タイマー・問題数・文字・画像は状態データで受け取って描き直す（文字がにじまない）。配信が止まると待機し、再開すると自動でつながり直す
   - 待ち合わせは PeerJS の公開サーバー（0.peerjs.com）。ライブラリは `vendor/peerjs.min.js`（PeerJS 1.5.5、MIT）。中継用の TURN サーバーはなし
-  - 視聴パスワード：配信者が配信画面で決める（ページのプログラムには書かない。リポジトリが公開のため）。決めないと配信を始められない。確認は配信者の iPhone 側で行い、合った人にだけ映像・声・状態を送る。何回間違えても締め出さない（返事を1秒遅らせるだけ）。合ったパスワードは視聴者のスマホに覚える
+  - 視聴パスワード：配信者が配信画面で決める（ページのプログラムには書かない。リポジトリが公開のため）。決めないと配信を始められない。確認は配信者の iPhone 側で行い、合った人にだけ映像・声・状態を送る。何回間違えても締め出さない（返事を1秒遅らせるだけ）。合ったパスワードは視聴者のスマホに覚え、次に開いたときは入力を求めずにそのままつなぐ（2026-12-21〜。配信者がパスワードを変えたら「パスワードが違います」で入力欄に戻る。`test_remember.py`）。覚えるのはブラウザごとなので、Safari と LINE の中のブラウザなどでは別々
   - `test_live.py` は配信1人＋視聴3人で確認済み（待ち合わせサーバーは手元で起動、`?sig=127.0.0.1:9000`）
 - 2026-12-20：配信予定（Firebase）。配信画面の「配信予定」で、Google でログインして予定（日付・開始時刻・内容・問題数・メモ）を追加・変更・削除できる。視聴者は視聴用リンクでパスワードを入れると、配信していないときでも近い予定を5件まで見られる
   - Firebase プロジェクトはユーザーの Google アカウントで作成（`hand-cam-timer`、Firestore は asia-northeast1）。ほかの人が配信者になる場合も同じプロジェクトを使う

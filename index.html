@@ -1678,6 +1678,8 @@ function startViewer() {
   });
   $('#watchPass').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) go(); });
   $('#soundBtn').addEventListener('click', () => { video.muted = false; video.play().catch(() => {}); $('#soundBtn').classList.add('hidden'); });
+  // 前に合ったパスワードを覚えていれば、入力を求めずにそのままつなぐ（変わっていたら「パスワードが違います」で入力欄に戻る）
+  if (normPass($('#watchPass').value)) go();
 }
 /* 声が届いていれば音を出す。自動で音を出せないとき（iPhone の Safari など）は、音なしで流して「タップで音を出す」を出す */
 function viewerAudio() {

@@ -106,10 +106,9 @@ async def main():
         check("correct after 3 wrong tries works", ok)
         await bc.close()
         await wait_for(host, "document.getElementById('liveCount').textContent === '3'", 20000)
-        # 合ったパスワードは覚えていて、開き直すと入力欄に入っている
-        await v0.reload(); await v0.wait_for_timeout(800)
-        check("password remembered", await v0.input_value("#watchPass") == PASS)
-        await v0.click("#camStartBtn")
+        # 合ったパスワードは覚えていて、開き直すと入力を求めずにそのままつながる
+        await v0.reload(); await v0.wait_for_timeout(300)
+        check("password remembered (not asked again)", not await v0.is_visible("#watchPass") and not await v0.is_visible("#camStartBtn"))
         ok = await wait_for(v0, "document.getElementById('video').videoWidth > 0")
         check("rejoin with remembered password", ok)
         await wait_for(host, "document.getElementById('liveCount').textContent === '3'", 20000)
