@@ -50,6 +50,16 @@ service cloud.firestore {
       allow get: if doc == 'ice';
       allow create, update, delete: if isAdmin() && doc == 'ice';
     }
+    // 「みんなで勉強」の部屋。部屋の番号（合言葉から作る）を知っている人だけが、その部屋の「いま配信している人」を載せ・読める（番号の一覧は取れない）
+    match /rooms/{rid}/members/{mid} {
+      allow get, list, delete: if rid.matches('room-[0-9a-f]{40}');
+      allow create, update: if rid.matches('room-[0-9a-f]{40}')
+        && mid.matches('hct-[a-z0-9]{9}')
+        && request.resource.data.keys().hasOnly(['liveId', 'name', 'at'])
+        && request.resource.data.liveId == mid
+        && request.resource.data.name is string && request.resource.data.name.size() <= 20
+        && request.resource.data.at is timestamp;
+    }
     match /admins/{uid} {
       allow get: if request.auth != null && request.auth.uid == uid;
     }

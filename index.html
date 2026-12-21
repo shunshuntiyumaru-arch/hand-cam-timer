@@ -732,6 +732,8 @@ p[data-guide],li[data-guide]{position:relative;padding-right:30px}
       <details class="postbox" id="roomBox"><summary>みんなで勉強（β）— ほかの人の配信を小さく並べる</summary>
         <p class="note">仲間3人までの視聴用リンクとパスワードを入れると、その人たちの配信をこの画面の下に小さく並べます（音は初期状態でオフ。🔇を押すとその人の声が出ます）。自分の配信は今までどおりで、仲間はあなたの配信を見る側にもなります（仲間も同じように設定すると、お互いに見られます）。端末とモバイル回線への負荷が増えるので、重いときは「使う」を外すと元に戻ります。</p>
         <label class="chk"><input type="checkbox" id="roomOn">使う</label>
+        <label class="field">部屋の合言葉（同じ合言葉の人どうしが自動で並びます。仲間のリンクは要りません）<input type="text" id="roomPass" maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+        <p class="note">下の欄は、合言葉を使わずに、リンクとパスワードで1人ずつ入れたいときだけ使います。</p>
         <div id="roomRows"></div>
         <div class="row"><button type="button" id="roomSave">保存して反映</button></div>
       </details>
@@ -1826,7 +1828,7 @@ function livePeer(tries) {
   const peer = new Peer(liveId(), PEER_OPTS);
   live.peer = peer;
   let wasOpen = false;
-  peer.on('open', () => { wasOpen = true; if (live.peer === peer) { liveUI('on'); liveRegister(); } });
+  peer.on('open', () => { wasOpen = true; if (live.peer === peer) { liveUI('on'); liveRegister(); roomSync(); } });
   peer.on('connection', conn => {
     if (conn.metadata && conn.metadata.probe) {          // 自分の名前が載っているかの確かめ（liveSelfCheck）
       if (liveProbing && conn.peer === liveProbing.id) liveProbing.fin('ok');
@@ -1912,7 +1914,7 @@ function liveAccept(conn) {
       conn.send({ t: 'postok', n: NOTES.length });
       return;
     }
-    if (!passOk(msg.pass)) { setTimeout(() => kick('badpass'), 1000); return; }   // 総当たりを遅らせる
+    if (!passOk(msg.pass) && !(roomSelfTok && msg.pass === 'room:' + roomSelfTok)) { setTimeout(() => kick('badpass'), 1000); return; }   // 総当たりを遅らせる（同じ部屋の人は、部屋の合言葉から作った札で入れる）
     if (VID_RE.test(msg.vid || '') && banBook()[msg.vid]) { kick('kicked'); return; }   // 管理ページで外された人
     if (live.viewers.size >= LIVE_MAX) { kick('full'); return; }
     v.ok = true;
@@ -1946,6 +1948,7 @@ function liveAccept(conn) {
   conn.on('error', drop);
 }
 function liveStop() {
+  roomLeave();
   if (document.body.classList.contains('hostchat')) hostChatUI(false);
   liveBroadcast({ t: 'bye' });
   const peer = live.peer; live.peer = null;
@@ -3615,18 +3618,56 @@ function startPoster() {
 
 /* ---------- みんなで勉強（β）：仲間の配信を、視聴モードのページ（部品なし）として小さく並べる ---------- */
 const ROOMKEY = 'hct-room-v1', ROOM_MAX = 3;
-function roomCfg() { const c = readJSON(ROOMKEY) || {}; return { on: !!c.on, m: Array.isArray(c.m) ? c.m.slice(0, ROOM_MAX) : [] }; }
+function roomCfg() { const c = readJSON(ROOMKEY) || {}; return { on: !!c.on, pass: String(c.pass || ''), m: Array.isArray(c.m) ? c.m.slice(0, ROOM_MAX) : [] }; }
 const roomId = t => { const x = String(t || ''); const m = x.match(/watch=([\w-]+)/) || x.match(/^\s*(hct-[a-z0-9]+)\s*$/); return m ? m[1] : ''; };
-function roomRender() {
-  const box = $('#roomTiles'); box.textContent = '';
-  const c = roomCfg(); if (!c.on || WATCH || POST) return;
+/* 合言葉の部屋：同じ合言葉から同じ部屋の番号を作り、Firestore の rooms/{番号}/members に「いま配信している人」を載せ合う（読み書きとも、ログインなし。番号を知らないと探せない）。
+   入るときは、パスワードの代わりに「部屋の合言葉＋相手の配信の番号」から作った札（room:…）を送り、相手の配信者の端末が同じ計算で確かめる */
+let roomSelfTok = '', roomAuto = [], roomKey = '', roomRegId = '';
+const roomRid = async c => 'room-' + (await sha256hex('room\n' + normPass(c.pass))).slice(0, 40);
+const roomTok = async (c, id) => 'room:' + (await sha256hex('roomtoken\n' + normPass(c.pass) + '\n' + id));
+async function roomSync() {
+  const c = roomCfg(); if (WATCH || POST) return;
+  if (!c.on || !normPass(c.pass)) { roomSelfTok = ''; roomAuto = []; if (roomKey !== '') roomRender(true); roomLeave(); return; }
+  roomSelfTok = (await roomTok(c, liveId())).slice(5);
+  const rid = await roomRid(c);
+  if (live.peer && live.state !== 'off') {                                        // 配信中だけ部屋に載る（45秒ごとに更新）
+    try { await fsSet(`rooms/${rid}/members/${liveId()}`, { liveId: liveId(), name: clip(S.live.hname, 20), at: new Date() }); roomRegId = rid; } catch (_) {}
+  } else roomLeave();
+  try {
+    const r = await fetch(`${FS_BASE}/rooms/${rid}/members?pageSize=30`);
+    const j = r.ok ? await r.json() : {};
+    const now = Date.now(), list = [];
+    for (const d of j.documents || []) {
+      const f = fsDec({ mapValue: { fields: d.fields || {} } });
+      if (!f || f.liveId === liveId() || !/^hct-[a-z0-9]{9}$/.test(f.liveId || '') || !(Date.parse(f.at) > now - 150000)) continue;
+      list.push({ id: f.liveId, at: Date.parse(f.at) });
+    }
+    list.sort((a, b) => a.id < b.id ? -1 : 1);
+    roomAuto = await Promise.all(list.slice(0, ROOM_MAX).map(async x => ({ id: x.id, pass: await roomTok(c, x.id) })));
+  } catch (_) {}
+  roomRender();
+}
+async function roomLeave() {
+  if (!roomRegId) return; const rid = roomRegId; roomRegId = '';
+  try { await fsDel(`rooms/${rid}/members/${liveId()}`); } catch (_) {}
+}
+function roomRender(force) {
+  const c = roomCfg(), box = $('#roomTiles');
+  if (WATCH || POST) return;
+  const all = [];
+  if (c.on) {
+    c.m.forEach(x => { const id = roomId(x.link); if (id && id !== liveId()) all.push({ id, pass: x.pass }); });
+    roomAuto.forEach(x => { if (!all.some(y => y.id === x.id)) all.push(x); });
+  }
+  const list = all.slice(0, ROOM_MAX), key = list.map(x => x.id + '|' + x.pass).join(',');
+  if (key === roomKey && !force) return;
+  roomKey = key; box.textContent = '';
   const pw = readJSON(PKEY) || {};
-  c.m.forEach(x => {
-    const id = roomId(x.link); if (!id || id === liveId()) return;
-    if (x.pass) pw[id] = x.pass;
+  list.forEach(x => {
+    if (x.pass) pw[x.id] = x.pass;
     const t = document.createElement('div'); t.className = 'rtile';
     const f = document.createElement('iframe'); f.setAttribute('allow', 'autoplay'); f.setAttribute('title', 'ほかの人の配信');
-    f.src = location.pathname + location.search + '#watch=' + id + '&tile=1';
+    f.src = location.pathname + location.search + '#watch=' + x.id + '&tile=1';
     const b = document.createElement('button'); b.type = 'button'; b.className = 'snd'; b.textContent = '🔇';
     let on = false;
     b.addEventListener('click', () => { on = !on; b.textContent = on ? '🔊' : '🔇'; try { f.contentWindow.__tileSound && f.contentWindow.__tileSound(on); } catch (_) {} });
@@ -3635,7 +3676,7 @@ function roomRender() {
   writeJSON(PKEY, pw);
 }
 function roomUI() {
-  const c = roomCfg(); $('#roomOn').checked = c.on;
+  const c = roomCfg(); $('#roomOn').checked = c.on; $('#roomPass').value = c.pass;
   const rows = $('#roomRows'); rows.textContent = '';
   for (let i = 0; i < ROOM_MAX; i++) {
     const m = c.m[i] || {}, r = document.createElement('div'); r.className = 'row';
@@ -3645,8 +3686,11 @@ function roomUI() {
 }
 $('#roomSave').addEventListener('click', () => {
   const m = [...$('#roomRows').children].map(r => ({ link: r.querySelector('.rl').value.trim(), pass: r.querySelector('.rp').value })).filter(x => roomId(x.link));
-  writeJSON(ROOMKEY, { on: $('#roomOn').checked, m }); roomRender(); toast($('#roomOn').checked ? '反映しました（設定を閉じると下に並びます）' : '使わない設定にしました', 2500);
+  writeJSON(ROOMKEY, { on: $('#roomOn').checked, pass: $('#roomPass').value, m });
+  roomAuto = []; roomRender(true); roomSync();
+  toast($('#roomOn').checked ? '反映しました（設定を閉じると下に並びます）' : '使わない設定にしました', 2500);
 });
+setInterval(() => { if (!WATCH && !POST) roomSync(); }, 15000);
 
 /* ---------- 起動 ---------- */
 applyStyle(); applyVideo(); render();
@@ -3654,7 +3698,7 @@ keepAwake();
 if (WATCH) startViewer();
 else if (POST) startPoster();
 else {
-  roomUI(); roomRender();
+  roomUI(); roomRender(); roomSync();
   giftCostLoad();
   applyGuides(); syncUI();
   initImages();
