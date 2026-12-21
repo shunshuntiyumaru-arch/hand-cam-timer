@@ -15,7 +15,7 @@ iPhoneのSafariでこのページを開き、LINEの「画面シェア」で流�
 - main への反映（公開）はユーザーの許可を待たなくてよい（2026-12-21 にユーザーが許可）。テストが全部通ったら作業ブランチと main に push し、反映したことをあとで伝える
 - 変更したら `dev/tests` のテストを実行してから push する
   - 起動：リポジトリ直下で `python3 -m http.server 8765`
-  - 実行：`python3 dev/tests/test_page.py` / `test_eta.py` / `test_tap.py` / `test_guides.py` / `test_zoom.py` / `test_text.py` / `test_live.py` / `test_chat.py` / `test_audio.py` / `test_viewer_msg.py` / `test_dup.py` / `test_reconnect.py` / `test_remember.py` / `test_notes.py` / `test_gift.py` / `test_pip.py` / `test_orient.py` / `test_watchers.py` / `test_keyboard.py` / `test_likes.py` / `test_post.py` / `test_calendar.py`（Playwright と Chrome の仮カメラを使う）
+  - 実行：`python3 dev/tests/test_page.py` / `test_eta.py` / `test_tap.py` / `test_guides.py` / `test_zoom.py` / `test_text.py` / `test_live.py` / `test_chat.py` / `test_audio.py` / `test_viewer_msg.py` / `test_dup.py` / `test_reconnect.py` / `test_remember.py` / `test_notes.py` / `test_gift.py` / `test_pip.py` / `test_orient.py` / `test_watchers.py` / `test_keyboard.py` / `test_likes.py` / `test_post.py` / `test_admin.py` / `test_calendar.py`（Playwright と Chrome の仮カメラを使う）
 
 ## 実装済みの機能
 - カメラ：外カメラ／内カメラ・レンズの切り替え、反転、ズーム、表示の合わせ方。LINEから戻ったときにカメラが止まっていたら自動で再起動
@@ -111,6 +111,12 @@ iPhoneのSafariでこのページを開き、LINEの「画面シェア」で流�
   - 合言葉は配信者の端末だけに置く（localStorage `hct-postkey-v1`。ページのプログラムには書かない）。視聴パスワードとは別で、リンクを知っている人は投稿できるので配信者だけで使う。「新しいリンクにする」で前のリンクは使えなくなる。視聴用リンクを新しくしても変わる
   - 配信していないときに開くと待っていて、選んだ写真は、つながったときにまとめて送る。投稿用の端末は視聴者の数に入れない。配信画面にはつながったことを出さない（ユーザーの希望で消した）
   - `test_post.py` で確認、実機は未確認（iPad の Safari で撮る・選ぶ・ドラッグが動くか、スクショを選ぶ手間がどれくらいか）
+- 2026-12-21：管理ページ（配信者が別の端末 iPad・パソコンなどで開く）。配信画面の「勉強の軌跡（ノート）」の下の「🛠 管理ページ（別の端末から）」のリンク（`#admin=配信の番号.合言葉`）を開く。配信中の iPhone につないで操作する（配信していないときは「配信していません」と出て、始まると自動でつながる）
+  - できること：①視聴者ごとにコインを配る・引く（+10/+100/+500/−100・好きな数）②1タップで送れるハートの数を、全員の標準（1・2・3・5・10・20・50・100個）と、視聴者ごと（「全員と同じ」に戻せる）で決める ③コメント禁止（コメントと応援のメッセージを止める。ギフトは使える。本人には「いまはコメントできません」と出る）④配信から外す（もう入れなくなる。「外すのをやめる」で戻せる）⑤ギフトの値段（空にすると元の値段）。視聴者の一覧には名前・オンラインか・コイン・ハートの数が出る
+  - 仕組み：視聴者は視聴者のスマホごとの番号（`hct-vid-v1`）で見分ける。管理の記録は配信者の端末の localStorage（`hct-adminkey-v1` 合言葉 / `hct-likemul-v1` ハート数 / `hct-mute-v1` / `hct-ban-v1` / `hct-known-v1` 見かけた名前 / `hct-giftcost-v1` 値段）。管理ページは視聴者に数えない。合言葉は配信者の端末だけに置き、視聴パスワードとは別。「新しいリンクにする」で前のリンクは使えなくなる
+  - ハートの数は配信者が決める（視聴者の送る「叩いた回数」に、配信者側で1タップの数をかける）。視聴者の画面にも同じ数で出す（`likes` に `mul`）。ギフトの値段は視聴者に `giftcost` で配る
+  - 視聴者の名前は自己申告なので同じ名前の別人もいる。操作の対象は番号なので間違えない。ブラウザを変えたり記録を消したりすると別人になり、外した人も戻れる
+  - `test_admin.py` で確認（配信1人＋視聴2人＋管理ページ）、実機は未確認
 ## まだ確認できていないこと（実機テストが必要）
 - iPhoneのSafariでカメラを使いながら、LINEの画面シェアをする組み合わせ。LINEが裏に回ったときにSafariがカメラを使えるか、通話の音声に影響しないか
 - 実機でのタップ修正の効き具合
