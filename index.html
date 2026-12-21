@@ -698,6 +698,7 @@ p[data-guide],li[data-guide]{position:relative;padding-right:30px}
       <label class="field">視聴用のリンク<input type="text" id="liveUrl" readonly aria-label="視聴用のリンク"></label>
       <div class="row"><button type="button" id="liveShare">リンクを送る</button><button type="button" id="liveCopy">コピー</button></div>
       <p id="liveNotice" class="hidden" role="alert"></p>
+      <p class="note hidden" id="standaloneNote" style="color:#ff9a9a">ホーム画面のアイコンから開いていると、視聴者がつながらないことがあります。Safari でこのページを開いて配信してください。</p>
       <div class="row big"><button type="button" class="primary" id="liveStart">配信を始める</button></div>
       <div id="liveOn" class="hidden">
         <div class="livestat"><span class="dot"></span><span id="liveStatus"></span><span class="lc">視聴 <b id="liveCount">0</b>人</span><span class="who" id="liveWho"></span></div>
@@ -1946,6 +1947,7 @@ setInterval(() => {
   live.viewers.forEach(v => { if (now - v.last > 10000) { try { v.conn.close(); } catch (_) {} v.drop && v.drop(); } });
 }, 3000);
 
+if (!WATCH && !POST && (window.navigator.standalone || matchMedia('(display-mode: standalone)').matches)) $('#standaloneNote').classList.remove('hidden');   // ホーム画面から開いた配信者への案内（実機で、Safari のほうがつながった報告あり）
 $('#liveBtn').addEventListener('click', () => {
   calAuth().catch(() => {});
   $$('.tab').forEach(x => x.classList.remove('active'));
