@@ -325,11 +325,16 @@ function pushUI() {
   $('#pushTopic').value = pushTopic();
   $('#pushState').textContent = pushTopic() ? '通知は オン です。ntfy アプリで、上の名前を購読してください。' : '通知は オフ です。';
 }
+// ページの中の fetch や画像では ntfy.sh に届かなかった（iPhone）ので、アドレスを開くのと同じ「ページの読み込み」で送る。非表示の枠に読み込ませ、少し待って消す
+function ntfyFrame(url) {
+  const f = document.createElement('iframe'); f.hidden = true; f.setAttribute('aria-hidden', 'true'); f.referrerPolicy = 'no-referrer'; f.src = url;
+  document.body.appendChild(f); setTimeout(() => f.remove(), 15000);
+}
 async function pushSend(title, message) {
   try {
     const q = new URLSearchParams({ message, title, priority: '4', tags: 'moneybag', click: location.href.split('?')[0].split('#')[0] });
     const url = 'https://ntfy.sh/' + pushTopic() + '/publish?' + q;   // 実機で届いた送り方（アドレスを開くだけの GET。返事は読めない）
-    try { await fetch(url, { mode: 'no-cors', cache: 'no-store', referrerPolicy: 'no-referrer', credentials: 'omit' }); } catch (_) { { const im = new Image(); im.referrerPolicy = 'no-referrer'; im.src = url; } }
+    ntfyFrame(url);
     return '';
   } catch (e) { return 'ネットワーク: ' + (e && e.message || e); }
 }
@@ -343,7 +348,7 @@ $('#pushOff').addEventListener('click', () => { localStorage.removeItem(PUSHKEY)
 $('#pushTest').addEventListener('click', async () => {
   if (!TOPIC_RE.test(pushTopic())) { toast('先に保存してください'); return; }
   const err = await pushSend('💴 テスト通知', 'テストです');
-  $('#pushState').textContent = err ? `送れませんでした（${err}）` : `送りました（GET2）。ntfy アプリで購読している名前が「${pushTopic()}」と同じか確かめてください。`;
+  $('#pushState').textContent = err ? `送れませんでした（${err}）` : `送りました（枠）。ntfy アプリで購読している名前が「${pushTopic()}」と同じか確かめてください。`;
   toast(err ? '送れませんでした（' + err + '）' : 'テスト通知を送りました', 4000);
 });
 pushUI();

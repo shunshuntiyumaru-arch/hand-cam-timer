@@ -2586,13 +2586,18 @@ function liveOnMsg(v, msg) {
 /* 応援のリンクを管理ページへ送る（Firestore の supports。管理者だけが読める）。メールの通知も出す。
    送れなかったときだけ、リンクを端末に残して「受け取る」を出す（なくさないため） */
 function pushCfg() { return readJSON('hct-push-v1') || {}; }
+// ページの中の fetch や画像では ntfy.sh に届かなかった（iPhone）ので、アドレスを開くのと同じ「ページの読み込み」で送る。非表示の枠に読み込ませ、少し待って消す
+function ntfyFrame(url) {
+  const f = document.createElement('iframe'); f.hidden = true; f.setAttribute('aria-hidden', 'true'); f.referrerPolicy = 'no-referrer'; f.src = url;
+  document.body.appendChild(f); setTimeout(() => f.remove(), 15000);
+}
 async function supportMail(rec) {                        // スマホへのプッシュ通知（ntfy.sh）。通知には金額と名前だけ入れ、リンクは入れない
   const c = pushCfg(); if (!/^[A-Za-z0-9_-]{16,64}$/.test(c.topic || '')) return false;
   try {
     // 実機で確かめられた送り方：アドレスを開くだけの GET（/publish?message=…）。fetch の POST は届かなかったので使わない。画像の読み込みとして送る（返事は読めない）
     const q = new URLSearchParams({ message: `${rec.name} さん ${yen(rec.amount)}` + (rec.text ? `\n${rec.text}` : ''), title: '💴 応援が届きました', priority: '4', tags: 'moneybag', click: new URL('admin.html', location.href).href });
     const url = 'https://ntfy.sh/' + c.topic + '/publish?' + q;
-    try { await fetch(url, { mode: 'no-cors', cache: 'no-store', referrerPolicy: 'no-referrer', credentials: 'omit' }); } catch (_) { { const im = new Image(); im.referrerPolicy = 'no-referrer'; im.src = url; } }
+    ntfyFrame(url);
     return true;
   } catch (_) { return false; }
 }
