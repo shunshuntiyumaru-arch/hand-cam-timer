@@ -54,7 +54,7 @@ async def main():
         check("ipad: connected", await wait_for(ipad, ST + ".includes('つながりました')", 20000), await ipad.evaluate(ST))
         check("host: queued note arrives", await wait_for(host, NOTES + " === '1枚'", 10000), await host.evaluate(NOTES))
         check("ipad: marked delivered", await wait_for(ipad, "document.querySelector('#postList .pi.ok') !== null", 5000))
-        check("host: poster shown as connected", "つながっています" in await host.text_content("#postWho"))
+        check("host: no poster-connected notice", await host.evaluate("!document.getElementById('postWho')") and "投稿用の端末" not in await host.evaluate("document.body.innerText"))
 
         # 視聴者が入る → 投稿用の端末は視聴者に数えない。iPad から送ったノートは視聴者にも届く
         link = await host.input_value("#liveUrl")

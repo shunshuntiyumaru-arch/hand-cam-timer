@@ -102,6 +102,14 @@ async def main():
         await a.mouse.click(200, 700)
         check("host panel shows hearts per person", "❤️65" in await host.text_content("#liveWho"), await host.text_content("#liveWho"))
         await c3.screenshot(path=f"{SHOTS}/lk2-watchlist.png")
+        # 配信者：配信中の画面で LIVE を押すと、見ている人と1人ずつのハートが見られる（多い順）
+        await host.evaluate("document.body.classList.contains('edit') && document.getElementById('doneBtn').click()"); await host.wait_for_timeout(300)
+        await host.click("#liveBadge")
+        hw = await host.text_content("#hostWatch")
+        check("host: LIVE badge opens the list with hearts", "❤️ 65" in hw and "合計 65" in hw and hw.index("65") < hw.rindex("名前なし"), hw)
+        await host.screenshot(path=f"{SHOTS}/lk3-hostlist.png")
+        await host.mouse.click(300, 600)
+        check("host: list closes on outside tap", not await host.is_visible("#hostWatch"))
 
         # 配信を止めて始め直しても（iPhone がページを読み込み直したときも同じ）、続きから数える
         host.on("dialog", lambda d: asyncio.ensure_future(d.accept()))

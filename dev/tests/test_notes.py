@@ -72,6 +72,12 @@ async def main():
         check("viewer: notes view covers the stream",
               await a.evaluate("document.getElementById('notesView').contains(document.elementFromPoint(195, 600))"))
         check("viewer: count label", await a.text_content("#notesCount") == "2枚")
+        # 見たあとにページを読み込み直しても、見たノートは未読に戻らない（新しいものだけ未読になる）
+        await a.click("#notesClose")
+        await a.reload(); await a.wait_for_timeout(500)
+        await wait_for(a, "!document.getElementById('chatBar').classList.contains('hidden')", 15000)
+        check("viewer: seen notes stay read after reload", await wait_for(a, "document.getElementById('notesOpen').classList.contains('hidden') === false && document.querySelector('#notesNew').textContent === ''", 10000) and await a.text_content("#notesNew") == "", await a.text_content("#notesNew"))
+        await a.click("#notesOpen")
         await a.wait_for_timeout(300)
         await a.screenshot(path=f"{SHOTS}/n1-viewer-grid.png")
         await a.click("#notesGrid button >> nth=0")       # 新しいものが上

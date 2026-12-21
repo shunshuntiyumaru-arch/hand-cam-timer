@@ -229,7 +229,6 @@ body.viewer #hostAlert,body.viewer #edgeGlow{display:none}
 /* ===== iPad などからノートを送る（投稿用リンク）===== */
 .postbox{margin:4px 0 10px;padding:8px 12px;border-radius:10px;background:rgba(255,255,255,.05)}
 .postbox summary{cursor:pointer;font-size:14px;font-weight:700;padding:4px 0}
-#postWho{margin-top:4px}
 #postView{display:none}
 body.poster #postView{display:flex;position:fixed;inset:0;z-index:200;flex-direction:column;align-items:center;gap:14px;overflow-y:auto;
   padding:calc(24px + env(safe-area-inset-top)) 18px calc(24px + env(safe-area-inset-bottom));background:#0f1117;color:#fff}
@@ -260,6 +259,12 @@ body.viewer.chaton #likes{display:flex}
 #likes.bump{animation:likebump .25s ease-out}
 @keyframes likebump{50%{transform:scale(1.18)}}
 #liveBadge .lk{margin-left:4px;letter-spacing:0}
+body.onair:not(.viewer):not(.edit) #liveBadge{pointer-events:auto;cursor:pointer}
+#hostWatch{position:fixed;left:calc(12px + env(safe-area-inset-left));top:calc(88px + env(safe-area-inset-top));z-index:90;min-width:190px;max-width:80vw;max-height:60vh;overflow-y:auto;
+  padding:10px 12px;border-radius:14px;background:rgba(18,20,26,.94);border:1px solid rgba(255,255,255,.15);font-size:13px;line-height:1.8;box-shadow:0 8px 24px rgba(0,0,0,.4)}
+#hostWatch .wh{font-size:11px;color:#99a;letter-spacing:.08em;margin-bottom:2px}
+#hostWatch .row2{display:flex;justify-content:space-between;gap:14px}
+#hostWatch .hc{color:#ff8fa3;font-weight:700;white-space:nowrap}
 #liveBadge .lk.bump{animation:likebump .25s ease-out;display:inline-block}
 #likeFx{position:fixed;inset:0;z-index:83;pointer-events:none;overflow:hidden}
 #likeFx .h{position:absolute;left:0;top:0;line-height:1;will-change:transform,opacity;filter:drop-shadow(0 2px 6px rgba(0,0,0,.35))}
@@ -487,6 +492,7 @@ p[data-guide],li[data-guide]{position:relative;padding-right:30px}
   <div id="timer" class="overlay"><span id="timerLabel"></span><span id="timerText">25:00</span></div>
   <div id="counter" class="overlay"><span id="counterText">第1問 / 全20問</span><span id="counterSub"></span></div>
   <button id="soundBtn" class="hidden" type="button">🔇 タップで音を出す</button>
+  <div id="hostWatch" class="hidden"></div>
   <div id="liveBadge"><span class="dot"></span>LIVE <span id="liveBadgeN">0</span><span class="lk">❤️ <span id="liveLikeN">0</span></span></div>
   <div id="chat" aria-live="polite"></div>
   <div id="scBig" class="hidden"><div class="h"><span class="n"></span><span class="a"></span></div><div class="b"></div></div>
@@ -708,7 +714,6 @@ p[data-guide],li[data-guide]{position:relative;padding-right:30px}
         <p class="note" data-guide="notes-post">このリンクを iPad で開くと、撮る・選ぶだけで、配信中のこのスマホにノートが届きます。リンクを知っている人は誰でも投稿できるので、自分だけで使ってください（視聴者に送らない）。</p>
         <label class="field">投稿用のリンク（自分用）<input type="text" id="postUrl" readonly aria-label="投稿用のリンク"></label>
         <div class="row"><button type="button" id="postShare">リンクを送る</button><button type="button" id="postCopy">コピー</button><button type="button" id="postNew">新しいリンクにする</button></div>
-        <div class="note" id="postWho"></div>
       </details>
       <div class="sctotal"><span id="notesTotal"></span><button type="button" class="linkbtn hidden" id="notesSee">見る</button><button type="button" class="linkbtn hidden" id="notesClear">全部消す</button></div>
       <div class="notelist" id="noteList"></div>
@@ -1834,9 +1839,8 @@ function liveAccept(conn) {
     if (msg.post !== undefined) {                      // iPad などの投稿用リンクから（視聴者には数えない）
       if (!postKeyOk(msg.post)) { setTimeout(() => kick('badpost'), 1000); return; }
       v.post = true; live.posters.add(v);
-      conn.on('close', () => { live.posters.delete(v); postWhoUI(); });
-      conn.send({ t: 'postok', n: NOTES.length }); postWhoUI();
-      toast('📲 投稿用の端末がつながりました', 2000);
+      conn.on('close', () => { live.posters.delete(v); });
+      conn.send({ t: 'postok', n: NOTES.length });
       return;
     }
     if (!passOk(msg.pass)) { setTimeout(() => kick('badpass'), 1000); return; }   // 総当たりを遅らせる
@@ -1873,7 +1877,7 @@ function liveStop() {
   liveBroadcast({ t: 'bye' });
   const peer = live.peer; live.peer = null;
   live.viewers.forEach(v => { try { v.call && v.call.close(); } catch (_) {} try { v.conn.close(); } catch (_) {} });
-  live.viewers.clear(); live.posters.clear(); postWhoUI();
+  live.viewers.clear(); live.posters.clear();
   if (live.mic) { live.mic.stop(); live.mic = null; }
   if (peer) setTimeout(() => peer.destroy(), 300);
   liveUI('off');
@@ -2559,9 +2563,20 @@ if (WATCH) {
 /* ---------- 勉強の軌跡（ノートの写真） ----------
    配信者が投稿したノートの写真を、パスワードが合った視聴者に送る。配信者の端末では IndexedDB（画像と同じ置き場所）と
    localStorage（一覧）に残し、あとから入った視聴者にも届ける。視聴者は「勉強の軌跡W」でノートだけを一覧・拡大して見る。 */
-const NOTEKEY = 'hct-notes-v1', NOTE_MAX = 60;
+const NOTEKEY = 'hct-notes-v1', NOTE_MAX = 200;
 let NOTES = [];                                        // { id, at, done, url }（古い順）
-let notesSeen = 0, notesWelcomeAt = 0;
+let notesWelcomeAt = 0;
+/* 視聴者：見たノートの記録を端末に残す（読み込み直したり、つなぎ直したりしても未読に戻らないように。配信ごと＝視聴用リンクごと） */
+const SEENKEY = 'hct-noteseen-v1';
+let seenIds = new Set(WATCH ? ((readJSON(SEENKEY) || {})[WATCH] || []) : []);
+function notesMarkSeen() {
+  if (!WATCH) return;
+  let changed = false;
+  NOTES.forEach(n => { if (!seenIds.has(n.id)) { seenIds.add(n.id); changed = true; } });
+  if (!changed) return;
+  const all = readJSON(SEENKEY) || {}; all[WATCH] = [...seenIds].slice(-600); writeJSON(SEENKEY, all);
+}
+const notesFresh = () => NOTES.filter(n => !seenIds.has(n.id)).length;
 const noteCaption = n => { const d = new Date(n.at); return `${d.getMonth() + 1}/${d.getDate()} ${d.getHours()}:${pad(d.getMinutes())}` + (n.done > 0 ? ` ・ ${n.done}問終了時` : ''); };
 async function shrinkImage(file, max = 1600, q = 0.82) {   // 送りやすい大きさの JPEG にする
   const url = URL.createObjectURL(file);
@@ -2629,12 +2644,7 @@ function postKey(renew) {
 }
 const postKeyOk = k => typeof k === 'string' && k.length >= 20 && k === postKey();
 const postUrl = () => location.origin + location.pathname + location.search + '#post=' + liveId() + '.' + postKey();
-function postWhoUI() {
-  const el = $('#postWho'); if (!el) return;
-  const n = live.posters.size;
-  el.textContent = n ? `📲 投稿用の端末がつながっています（${n}台）` : (live.peer ? '投稿用の端末はつながっていません' : '配信を始めると、投稿用の端末とつながります');
-}
-function postUI() { const i = $('#postUrl'); if (i) i.value = postUrl(); postWhoUI(); }
+function postUI() { const i = $('#postUrl'); if (i) i.value = postUrl(); }
 async function postOnMsg(v, msg) {
   if (msg.t !== 'notepost') return;
   let buf = msg.buf; const ref = String(msg.ref || '').slice(0, 40);
@@ -2687,6 +2697,7 @@ async function liveSendNotes(conn, have) {             // 視聴者がまだ持�
     if (has.has(n.id)) continue;
     try {
       const rec = await idbGet(n.id);
+      for (let i = 0; i < 300 && conn.open && conn.dataChannel && conn.dataChannel.bufferedAmount > 4e6; i++) await new Promise(r => setTimeout(r, 100));   // 200枚あっても詰まらないように、送り終わるのを待ちながら送る
       if (rec && rec.buf && conn.open) conn.send({ t: 'note', id: n.id, at: n.at, done: n.done, type: rec.type, buf: rec.buf });
     } catch (_) {}
   }
@@ -2742,10 +2753,9 @@ function viewerNote(msg) {
 /* ---- 一覧と1枚表示（配信者・視聴者で共通） ---- */
 function notesUI() {
   const open = !$('#notesView').classList.contains('hidden') || !$('#noteOne').classList.contains('hidden');
-  if (open) notesSeen = NOTES.length;
-  notesSeen = Math.min(notesSeen, NOTES.length);
+  if (open) notesMarkSeen();
   $('#notesOpen').classList.toggle('hidden', !(WATCH && NOTES.length));
-  const fresh = NOTES.length - notesSeen;
+  const fresh = notesFresh();
   $('#notesNew').textContent = fresh > 0 ? fresh : '';
   if (!$('#notesView').classList.contains('hidden')) notesGrid();
   if (!$('#noteOne').classList.contains('hidden')) { if (!NOTES.length) noteClose(); else noteOpen(Math.min(noteCur, NOTES.length - 1), true); }
@@ -2764,7 +2774,7 @@ function notesGrid() {
 }
 function notesShow(on) {
   $('#notesView').classList.toggle('hidden', !on);
-  if (on) { notesSeen = NOTES.length; notesGrid(); $('#notesGrid').scrollTop = 0; }
+  if (on) { notesMarkSeen(); notesGrid(); $('#notesGrid').scrollTop = 0; }
   else noteClose();
   notesUI();
 }
@@ -2782,7 +2792,7 @@ function noteOpen(i, keepZoom) {
   $('#noteCap').textContent = noteCaption(n);
   $('#noteZoom').textContent = noteZ >= 3 ? '元の大きさ' : '拡大';
   $('#notePrev').disabled = i <= 0; $('#noteNext').disabled = i >= NOTES.length - 1;
-  notesSeen = NOTES.length; $('#notesNew').textContent = '';
+  notesMarkSeen(); $('#notesNew').textContent = '';
 }
 function noteClose() { $('#noteOne').classList.add('hidden'); }
 $('#notesOpen').addEventListener('click', () => notesShow(true));
@@ -3170,7 +3180,26 @@ if (WATCH) {
 /* ---------- 視聴者数と、見ている人 ----------
    配信者は、パスワードが合った視聴者の人数と名前（コメントの名前。まだなければ「名前なし」）を全員に送る。 */
 const watcherNames = () => [...live.viewers.values()].map(v => (v.name || '名前なし') + (likeOf(v) ? ` ❤️${likeFmt(likeOf(v))}` : ''));
-function liveWhoUI() { const el = $('#liveWho'); if (el) el.textContent = live.viewers.size ? '見ている人：' + watcherNames().join('、') : ''; }
+function hostWatchUI() {                               // 配信中の画面で LIVE を押したときの一覧（ハートの多い順）
+  const box = $('#hostWatch'); if (!box || box.classList.contains('hidden')) return;
+  box.textContent = '';
+  const list = [...live.viewers.values()].sort((a, b) => likeOf(b) - likeOf(a));
+  const h = document.createElement('div'); h.className = 'wh';
+  h.textContent = `見ている人（${list.length}人）　❤️ 合計 ${likeFmt(live.likes)}`; box.appendChild(h);
+  if (!list.length) { const d = document.createElement('div'); d.textContent = 'まだだれもいません'; box.appendChild(d); return; }
+  list.forEach(v => {
+    const d = document.createElement('div'); d.className = 'row2';
+    const n = document.createElement('span'); n.textContent = '👤 ' + (v.name || '名前なし');
+    const c = document.createElement('span'); c.className = 'hc'; c.textContent = likeOf(v) ? '❤️ ' + likeFmt(likeOf(v)) : '';
+    d.appendChild(n); d.appendChild(c); box.appendChild(d);
+  });
+}
+if (!WATCH) {
+  $('#liveBadge').addEventListener('click', e => { e.stopPropagation(); $('#hostWatch').classList.toggle('hidden'); hostWatchUI(); });
+  document.addEventListener('click', e => { if (!e.target.closest('#hostWatch,#liveBadge')) $('#hostWatch').classList.add('hidden'); });
+}
+function liveWhoUI() {
+  hostWatchUI(); const el = $('#liveWho'); if (el) el.textContent = live.viewers.size ? '見ている人：' + watcherNames().join('、') : ''; }
 let watchersLast = '';
 function watchersSend() {
   if (!live.peer || live.state === 'off') { watchersLast = ''; return; }
