@@ -18,6 +18,7 @@ MAKE_PNG = """(() => { const c = document.createElement('canvas'); c.width = 900
   g.fillStyle = '#123'; g.font = '60px sans-serif'; g.fillText('x^2 + 3x = 10', 80, 200); return c.toDataURL('image/png').split(',')[1]; })()"""
 NOTES = "document.getElementById('notesTotal').textContent"
 ST = "document.getElementById('postStatus').textContent"
+CONN = "(document.querySelector('#postList .pi .s') || {textContent: ''}).textContent"
 
 async def main():
     proc = ensure_signal_server()
@@ -43,7 +44,7 @@ async def main():
         ipad = await ictx.new_page(); ipad.on("pageerror", lambda e: errs.append("ipad: " + str(e)))
         await ipad.goto(post)
         check("ipad: poster screen only", await ipad.is_visible("#postView") and not await ipad.is_visible("#stage"))
-        check("ipad: waiting for live", await wait_for(ipad, ST + ".includes('配信を待っています')", 15000), await ipad.evaluate(ST))
+        check("ipad: no guide text at all", (await ipad.evaluate("document.getElementById('postView').innerText.replace(/\\s+/g, '')")).startswith("📷撮って送る🖼️写真を選んで送る"))
         await ipad.set_input_files("#postPick", files=[{"name": "n1.png", "mimeType": "image/png", "buffer": png}])
         check("ipad: queued until connected", await wait_for(ipad, "document.querySelector('#postList .pi .s').textContent.includes('つながったら')", 5000))
 
@@ -51,7 +52,6 @@ async def main():
         await host.fill("#inLivePass", PASS); await host.uncheck("#chkMic")
         await host.click("#liveStart")
         await wait_for(host, "document.getElementById('liveStatus').textContent === '配信中'")
-        check("ipad: connected", await wait_for(ipad, ST + ".includes('つながりました')", 20000), await ipad.evaluate(ST))
         check("host: queued note arrives", await wait_for(host, NOTES + " === '1枚'", 10000), await host.evaluate(NOTES))
         check("ipad: marked delivered", await wait_for(ipad, "document.querySelector('#postList .pi.ok') !== null", 5000))
         check("host: no poster-connected notice", await host.evaluate("!document.getElementById('postWho')") and "投稿用の端末" not in await host.evaluate("document.body.innerText"))
