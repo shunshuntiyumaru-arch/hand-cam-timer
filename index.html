@@ -3292,9 +3292,15 @@ window.addEventListener('blur', kbClose);
 function startPoster() {
   document.body.classList.add('poster');
   document.title = 'ノートを送る｜勉強生配信';
-  // 案内は出さない。リンクが使えないときだけ、理由を1行出す（写真ごとの「届きました」などは一覧に出る）
-  const st = (t, c) => { const e = $('#postStatus'); e.textContent = c === 'bad' ? t : ''; e.className = 'pst' + (c === 'bad' ? ' bad' : ' hidden'); };
-  const P = { peer: null, conn: null, ok: false, dead: false, retry: 0, q: [], busy: false };
+  // 案内は出さない。つながらないとき（8秒以上）と、リンクが使えないときだけ、理由を1行出す（写真ごとの「届きました」などは一覧に出る）
+  const st = (t, c) => { const e = $('#postStatus'); e.textContent = t || ''; e.className = 'pst' + (c === 'bad' ? ' bad' : '') + (t ? '' : ' hidden'); };
+  const P = { peer: null, conn: null, ok: false, dead: false, retry: 0, q: [], busy: false, why: '', since: Date.now(), slow: 0 };
+  const WHY = { wait: '配信が始まっていません', net: '待ち合わせサーバーにつながりません', slow: '配信のスマホにつながりません', cut: '切れました。つなぎ直しています' };
+  setInterval(() => {
+    if (P.dead) return;
+    if (P.ok) { st(''); P.since = Date.now(); return; }
+    if (Date.now() - P.since > 8000) st(WHY[P.why] || '');
+  }, 1500);
   const items = new Map();                             // ref → { el, buf }
   const mark = (ref, cls, text) => { const it = items.get(ref); if (!it) return; it.el.className = 'pi ' + cls; it.el.querySelector('.s').textContent = text; };
   const pump = () => {                                 // つながっていれば、待っている写真を順に送る
@@ -3312,11 +3318,19 @@ function startPoster() {
     if (P.conn) { const o = P.conn; P.conn = null; try { o.close(); } catch (_) {} }
     P.ok = false;
     const c = P.peer.connect(POST.id, { reliable: true }); P.conn = c;
-    c.on('open', () => c.send({ t: 'hello', post: POST.key }));
+    clearTimeout(P.slow);
+    P.slow = setTimeout(() => {                        // 配信は見つかったのに12秒つながらない（回線の相性）：待ち合わせサーバーへの接続ごと作り直す
+      if (P.conn !== c || c.open || P.dead) return;
+      P.why = 'slow';
+      const old = P.peer; P.peer = null; P.conn = null;
+      setTimeout(() => { try { old && old.destroy(); } catch (_) {} }, 0);
+      connect();
+    }, 12000);
+    c.on('open', () => { clearTimeout(P.slow); c.send({ t: 'hello', post: POST.key }); });
     c.on('data', m => {
       if (!m || !m.t) return;
       if (m.t === 'postok') {
-        P.ok = true; st('配信につながりました。撮るか選ぶと、すぐ配信に届きます', 'ok');
+        P.ok = true; st('');
         items.forEach((it, ref) => { if (it.sent && !it.done && !P.q.includes(ref)) P.q.push(ref); });   // 届いたか分からないものは送り直す
         pump();
       }
@@ -3324,7 +3338,7 @@ function startPoster() {
       if (m.t === 'noteok') { const it = items.get(m.ref); if (it) it.done = true; mark(m.ref, 'ok', '✓ 届きました'); }
       if (m.t === 'noteng') { const it = items.get(m.ref); if (it) it.done = true; mark(m.ref, 'ng', m.why === 'full' ? 'ノートがいっぱいです' : '送れませんでした'); }
     });
-    c.on('close', () => { if (P.conn !== c || P.dead) return; P.ok = false; st('配信との接続が切れました。つなぎ直しています…'); P.retry = setTimeout(tryConn, 3000); });
+    c.on('close', () => { if (P.conn !== c || P.dead) return; P.ok = false; P.why = 'cut'; P.since = Date.now() - 6000; P.retry = setTimeout(tryConn, 3000); });
   };
   const connect = () => {
     const peer = new Peer(PEER_OPTS); P.peer = peer;
@@ -3332,8 +3346,8 @@ function startPoster() {
     peer.on('disconnected', () => setTimeout(() => { if (P.peer === peer && !peer.destroyed && peer.disconnected) peer.reconnect(); }, 2000));
     peer.on('error', e => {
       if (P.dead) return;
-      if (e.type === 'peer-unavailable') { P.ok = false; st('配信を待っています…\n配信が始まると自動でつながります（写真は先に選んでおけます）'); P.retry = setTimeout(tryConn, 3000); }
-      else if (/network|server-error|socket/.test(e.type)) { st('待ち合わせサーバーにつながりません。つなぎ直しています…'); setTimeout(() => { if (P.peer !== peer) return; if (peer.destroyed) connect(); else if (peer.disconnected) peer.reconnect(); }, 5000); }
+      if (e.type === 'peer-unavailable') { P.ok = false; P.why = 'wait'; P.retry = setTimeout(tryConn, 3000); }
+      else if (/network|server-error|socket/.test(e.type)) { P.why = 'net'; setTimeout(() => { if (P.peer !== peer) return; if (peer.destroyed) connect(); else if (peer.disconnected) peer.reconnect(); }, 5000); }
     });
   };
   setInterval(() => { if (P.conn && P.conn.open) try { P.conn.send({ t: 'ping' }); } catch (_) {} }, 3000);

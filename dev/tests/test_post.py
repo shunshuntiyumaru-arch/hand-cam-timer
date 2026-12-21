@@ -46,12 +46,14 @@ async def main():
         check("ipad: poster screen only", await ipad.is_visible("#postView") and not await ipad.is_visible("#stage"))
         check("ipad: no guide text at all", (await ipad.evaluate("document.getElementById('postView').innerText.replace(/\\s+/g, '')")).startswith("📷撮って送る🖼️写真を選んで送る"))
         await ipad.set_input_files("#postPick", files=[{"name": "n1.png", "mimeType": "image/png", "buffer": png}])
+        check("ipad: says live not started after 8s", await wait_for(ipad, ST + ".includes('配信が始まっていません')", 15000), await ipad.evaluate(ST))
         check("ipad: queued until connected", await wait_for(ipad, "document.querySelector('#postList .pi .s').textContent.includes('つながったら')", 5000))
 
         # 配信を始めると、つながってまとめて届く
         await host.fill("#inLivePass", PASS); await host.uncheck("#chkMic")
         await host.click("#liveStart")
         await wait_for(host, "document.getElementById('liveStatus').textContent === '配信中'")
+        check("ipad: notice gone once connected", await wait_for(ipad, ST + " === ''", 10000), await ipad.evaluate(ST))
         check("host: queued note arrives", await wait_for(host, NOTES + " === '1枚'", 10000), await host.evaluate(NOTES))
         check("ipad: marked delivered", await wait_for(ipad, "document.querySelector('#postList .pi.ok') !== null", 5000))
         check("host: no poster-connected notice", await host.evaluate("!document.getElementById('postWho')") and "投稿用の端末" not in await host.evaluate("document.body.innerText"))
