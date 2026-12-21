@@ -4,7 +4,7 @@ from playwright.async_api import async_playwright
 sys.path.insert(0, "dev/tests")
 from test_live import ensure_signal_server, wait_for
 
-URL = "http://localhost:8765/index.html?sig=127.0.0.1:9000"
+URL = "http://localhost:8765/index.html?room=1&sig=127.0.0.1:9000"
 results = []
 def check(name, cond, extra=""):
     results.append(bool(cond))

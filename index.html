@@ -614,6 +614,7 @@ p[data-guide],li[data-guide]{position:relative;padding-right:30px}
         <button type="button" class="primary" id="startBtn">スタート</button>
         <button type="button" id="resetBtn">リセット</button>
       </div>
+      <label class="field">タイマーの大きさ<output id="oSize"></output><input type="range" id="rSize" min="4" max="45" step="0.5"></label>
       <label class="chk"><input type="checkbox" id="chkTap">配信中はタイマーをタップでスタート／一時停止</label>
       <label class="field">タイマーの上に出す文字<span class="gi" data-guide="label-empty">（空欄なら出さない）</span>
         <input type="text" id="inLabel" maxlength="40" placeholder="例：残り時間">
@@ -673,7 +674,6 @@ p[data-guide],li[data-guide]{position:relative;padding-right:30px}
       <label class="field">太さ
         <select id="selWeight"><option value="400">標準</option><option value="700">太字</option><option value="900">極太</option></select>
       </label>
-      <label class="field">大きさ<output id="oSize"></output><input type="range" id="rSize" min="4" max="45" step="0.5"></label>
       <div class="colors">
         <label>文字の色<input type="color" id="cColor"></label>
         <label>縁取りの色<input type="color" id="cOutline"></label>
@@ -729,7 +729,7 @@ p[data-guide],li[data-guide]{position:relative;padding-right:30px}
       <div class="sctotal"><span id="notesTotal"></span><button type="button" class="linkbtn hidden" id="notesSee">見る</button><button type="button" class="linkbtn hidden" id="notesClear">全部消す</button></div>
       <div class="notelist" id="noteList"></div>
 
-      <details class="postbox" id="roomBox"><summary>みんなで勉強（β）— ほかの人の配信を小さく並べる</summary>
+      <details class="postbox" id="roomBox" hidden><summary>みんなで勉強（β）— ほかの人の配信を小さく並べる</summary>
         <p class="note">仲間3人までの視聴用リンクとパスワードを入れると、その人たちの配信をこの画面の下に小さく並べます（音は初期状態でオフ。🔇を押すとその人の声が出ます）。自分の配信は今までどおりで、仲間はあなたの配信を見る側にもなります（仲間も同じように設定すると、お互いに見られます）。端末とモバイル回線への負荷が増えるので、重いときは「使う」を外すと元に戻ります。</p>
         <label class="chk"><input type="checkbox" id="roomOn">使う</label>
         <label class="field">部屋の合言葉（同じ合言葉の人どうしが自動で並びます。仲間のリンクは要りません）<input type="text" id="roomPass" maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
@@ -1661,7 +1661,7 @@ $('#unwipeBtn').addEventListener('click', () => { S.ui.hiddenGuides = []; save()
    配信する側：カメラ映像（と声）を視聴者ごとに直接送り、タイマー・問題数・文字・画像の状態はデータで送る。
    視聴する側：同じページを #watch=ID で開き、受け取った状態でタイマーなどを描き直す（文字がにじまない）。
    待ち合わせ（最初に互いを見つける）だけ PeerJS の公開サーバーを使う。映像と声は暗号化されて直接届く。 */
-const LIVE_MAX = 8;                                    // 視聴は3人程度を想定。みんなで勉強（β）で仲間の3人も視聴者として入るので8人で打ち切る
+const LIVE_MAX = /[?&]room=1\b/.test(location.search) || localStorage.getItem('hct-beta-room') === '1' ? 8 : 5;   // 視聴は3人程度を想定。みんなで勉強（β）を使うときだけ、仲間の3人も入るので8人で打ち切る
 const LKEY = 'hct-live-v1';
 const SIG = (() => {                                   // テスト用：?sig=127.0.0.1:9000 で待ち合わせサーバーを差し替え
   const m = location.search.match(/[?&]sig=([\w.-]+)(?::(\d+))?/);
@@ -3618,7 +3618,9 @@ function startPoster() {
 
 /* ---------- みんなで勉強（β）：仲間の配信を、視聴モードのページ（部品なし）として小さく並べる ---------- */
 const ROOMKEY = 'hct-room-v1', ROOM_MAX = 3;
-function roomCfg() { const c = readJSON(ROOMKEY) || {}; return { on: !!c.on, pass: String(c.pass || ''), m: Array.isArray(c.m) ? c.m.slice(0, ROOM_MAX) : [] }; }
+/* β版は一時的に止めている（コードは残してある）。試すときは URL に ?room=1 をつけるか、localStorage の hct-beta-room を '1' にする */
+const ROOM_ON = /[?&]room=1\b/.test(location.search) || localStorage.getItem('hct-beta-room') === '1';
+function roomCfg() { const c = ROOM_ON ? (readJSON(ROOMKEY) || {}) : {}; return { on: !!c.on, pass: String(c.pass || ''), m: Array.isArray(c.m) ? c.m.slice(0, ROOM_MAX) : [] }; }
 const roomId = t => { const x = String(t || ''); const m = x.match(/watch=([\w-]+)/) || x.match(/^\s*(hct-[a-z0-9]+)\s*$/); return m ? m[1] : ''; };
 /* 合言葉の部屋：同じ合言葉から同じ部屋の番号を作り、Firestore の rooms/{番号}/members に「いま配信している人」を載せ合う（読み書きとも、ログインなし。番号を知らないと探せない）。
    入るときは、パスワードの代わりに「部屋の合言葉＋相手の配信の番号」から作った札（room:…）を送り、相手の配信者の端末が同じ計算で確かめる */
@@ -3676,6 +3678,7 @@ function roomRender(force) {
   writeJSON(PKEY, pw);
 }
 function roomUI() {
+  $('#roomBox').hidden = !ROOM_ON; if (!ROOM_ON) return;
   const c = roomCfg(); $('#roomOn').checked = c.on; $('#roomPass').value = c.pass;
   const rows = $('#roomRows'); rows.textContent = '';
   for (let i = 0; i < ROOM_MAX; i++) {

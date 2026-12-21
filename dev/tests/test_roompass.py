@@ -26,7 +26,7 @@ def clear_emulators():
                 "http://127.0.0.1:9099/emulator/v1/projects/demo-hct/accounts"]:
         urllib.request.urlopen(urllib.request.Request(url, method="DELETE"))
 
-SIGQ = "sig=127.0.0.1:9000&fb=emu"
+SIGQ = "room=1&sig=127.0.0.1:9000&fb=emu"
 URL = f"http://localhost:8765/index.html?{SIGQ}"
 results = []
 def check(name, cond, extra=""):
