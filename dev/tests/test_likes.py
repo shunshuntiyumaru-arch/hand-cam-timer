@@ -1,0 +1,97 @@
+"""ハート（TikTok 風）：視聴者が画面をダブルタップするとハートが出て、配信者と全員の画面にハートの合計が出る"""
+import asyncio, sys
+from playwright.async_api import async_playwright
+sys.path.insert(0, "dev/tests")
+from test_live import ensure_signal_server, wait_for
+
+URL = "http://localhost:8765/index.html?sig=127.0.0.1:9000"
+SHOTS = "dev/tests/shots"
+PASS = "革命の部屋"
+results = []
+def check(name, cond, extra=""):
+    results.append(bool(cond))
+    print(("PASS " if cond else "FAIL ") + name + (("  " + str(extra)) if extra else ""))
+
+VN = "document.getElementById('likeN').textContent"
+HN = "document.getElementById('liveLikeN').textContent"
+FX = "document.getElementById('likeFx').children.length"
+
+async def taps(page, n, x=200, y=420, gap=120):
+    for _ in range(n):
+        await page.mouse.click(x, y); await page.wait_for_timeout(gap)
+
+async def main():
+    proc = ensure_signal_server()
+    async with async_playwright() as p:
+        b = await p.chromium.launch(executable_path="/usr/bin/google-chrome", args=[
+            "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", "--autoplay-policy=no-user-gesture-required"])
+        errs = []
+        hctx = await b.new_context(viewport={"width": 390, "height": 844}, permissions=["camera", "microphone"])
+        host = await hctx.new_page(); host.on("pageerror", lambda e: errs.append("host: " + str(e)))
+        await host.goto(URL); await host.wait_for_timeout(1500)
+        if not await host.evaluate("document.body.classList.contains('edit')"):
+            await host.evaluate("document.getElementById('gear').click()")
+        await host.click("#liveBtn")
+        await host.fill("#inLivePass", PASS); await host.uncheck("#chkMic")
+        await host.click("#liveStart")
+        await wait_for(host, "document.getElementById('liveStatus').textContent === '配信中'")
+        link = await host.input_value("#liveUrl")
+        await host.click("#doneBtn"); await host.wait_for_timeout(300)
+
+        async def viewer():
+            c = await b.new_context(viewport={"width": 390, "height": 844}, has_touch=False)
+            v = await c.new_page(); v.on("pageerror", lambda e: errs.append("viewer: " + str(e)))
+            await v.goto(link); await v.wait_for_timeout(300)
+            await v.fill("#watchPass", PASS); await v.click("#camStartBtn")
+            await wait_for(v, "document.body.classList.contains('synced') && !document.getElementById('chatBar').classList.contains('hidden')", 15000)
+            await v.wait_for_timeout(600)
+            return c, v
+        ca, a = await viewer()
+        cb, bb = await viewer()
+        check("viewer: heart count shown", await a.is_visible("#likes") and await a.evaluate(VN) == "0")
+        check("host: heart count in LIVE badge", await host.is_visible("#liveBadge .lk") and await host.evaluate(HN) == "0")
+
+        # 1回だけのタップではハートは出ない
+        await a.mouse.click(200, 420); await a.wait_for_timeout(700)
+        check("single tap: no heart", await a.evaluate(VN) == "0" and await a.evaluate(FX) == 0)
+
+        # ダブルタップで1つ
+        await a.mouse.click(200, 420); await a.wait_for_timeout(120); await a.mouse.click(202, 421)
+        check("double tap: big heart at the tap", await a.evaluate("[...document.querySelectorAll('#likeFx .h')].some(e => parseFloat(e.style.fontSize) >= 60)"))
+        await a.screenshot(path=f"{SHOTS}/lk0-doubletap.png")
+        check("viewer count 1 right away", await a.evaluate(VN) == "1")
+        check("host gets 1", await wait_for(host, HN + " === '1'", 5000))
+        check("other viewer gets 1", await wait_for(bb, VN + " === '1'", 5000))
+        check("other viewer sees floating hearts", await wait_for(bb, FX + " > 0", 3000))
+
+        # 続けて叩くと、叩くたびに増える（ダブルタップのあと3回 → 合計4）
+        await a.wait_for_timeout(1200)
+        await taps(a, 2); await taps(a, 3)
+        check("streak adds per tap", await wait_for(host, HN + " === '5'", 5000), await host.evaluate(HN))
+        check("all screens agree", await wait_for(bb, VN + " === '5'", 5000) and await wait_for(a, VN + " === '5'", 5000))
+        await host.screenshot(path=f"{SHOTS}/lk1-host.png")
+
+        # 入力欄やボタンをダブルタップしてもハートは出ない
+        await a.wait_for_timeout(800)
+        await a.dblclick("#chatText"); await a.wait_for_timeout(900)
+        await a.dblclick("#watchers"); await a.wait_for_timeout(900)
+        check("double tap on controls: no heart", await a.evaluate(VN) == "5")
+
+        # たくさん叩いても、配信者が数えた数と全員の数がそろう（1人1秒に15個まで）
+        await a.mouse.click(200, 420); await a.wait_for_timeout(100)
+        await taps(a, 40, gap=60)
+        await a.wait_for_timeout(5000)
+        h, va, vb = await host.evaluate(HN), await a.evaluate(VN), await bb.evaluate(VN)
+        check("counts agree after spam", h == va == vb and int(h) > 5, (h, va, vb))
+
+        # あとから入った人にも合計が届く
+        cc, c3 = await viewer()
+        check("late joiner sees total", await wait_for(c3, VN + f" === '{h}'", 5000), await c3.evaluate(VN))
+
+        check("no page errors", not errs, errs)
+        await b.close()
+    if proc: proc.terminate()
+    print(f"{sum(results)}/{len(results)} passed")
+    sys.exit(0 if all(results) else 1)
+
+asyncio.run(main())

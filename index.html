@@ -226,6 +226,17 @@ body.edit:not(.viewer) #chatBar{display:none!important}
 #edgeGlow.on{animation:edgeglow 1s ease-in-out 3}
 @keyframes edgeglow{0%,100%{opacity:0}40%{opacity:1}}
 body.viewer #hostAlert,body.viewer #edgeGlow{display:none}
+/* ===== ハート（TikTok 風のいいね）===== */
+#likes{position:fixed;right:calc(10px + env(safe-area-inset-right));top:calc(52px + env(safe-area-inset-top));z-index:42;display:none;
+  align-items:center;gap:4px;padding:6px 12px;border-radius:999px;border:1px solid rgba(255,255,255,.22);background:rgba(0,0,0,.45);color:#fff;
+  font:inherit;font-size:12px;font-weight:700;pointer-events:none}
+body.viewer.chaton #likes{display:flex}
+#likes.bump{animation:likebump .25s ease-out}
+@keyframes likebump{50%{transform:scale(1.18)}}
+#liveBadge .lk{margin-left:4px;letter-spacing:0}
+#liveBadge .lk.bump{animation:likebump .25s ease-out;display:inline-block}
+#likeFx{position:fixed;inset:0;z-index:83;pointer-events:none;overflow:hidden}
+#likeFx .h{position:absolute;left:0;top:0;line-height:1;will-change:transform,opacity;filter:drop-shadow(0 2px 6px rgba(0,0,0,.35))}
 /* ===== 視聴者数と、見ている人 ===== */
 #watchers{position:fixed;left:calc(10px + env(safe-area-inset-left));top:calc(10px + env(safe-area-inset-top));z-index:43;display:none;
   align-items:center;gap:5px;padding:6px 12px;border-radius:999px;border:1px solid rgba(255,255,255,.22);background:rgba(0,0,0,.55);color:#fff;
@@ -440,7 +451,7 @@ p[data-guide],li[data-guide]{position:relative;padding-right:30px}
   <div id="timer" class="overlay"><span id="timerLabel"></span><span id="timerText">25:00</span></div>
   <div id="counter" class="overlay"><span id="counterText">第1問 / 全20問</span><span id="counterSub"></span></div>
   <button id="soundBtn" class="hidden" type="button">🔇 タップで音を出す</button>
-  <div id="liveBadge"><span class="dot"></span>LIVE <span id="liveBadgeN">0</span></div>
+  <div id="liveBadge"><span class="dot"></span>LIVE <span id="liveBadgeN">0</span><span class="lk">❤️ <span id="liveLikeN">0</span></span></div>
   <div id="chat" aria-live="polite"></div>
   <div id="scBig" class="hidden"><div class="h"><span class="n"></span><span class="a"></span></div><div class="b"></div></div>
   <div id="camMsg" class="hidden">
@@ -474,6 +485,8 @@ p[data-guide],li[data-guide]{position:relative;padding-right:30px}
 </div>
 <div id="hostAlert" aria-live="assertive"><span class="ic"></span><span class="tx"><span class="nm"></span><span class="bd"></span></span><span class="more"></span></div>
 <div id="edgeGlow"></div>
+<div id="likes" aria-label="ハートの数"><span>❤️</span><span id="likeN">0</span></div>
+<div id="likeFx" aria-hidden="true"></div>
 <button type="button" id="watchers" aria-label="見ている人"><span>👀</span><span id="watchN">0</span>人</button>
 <div id="watchList" class="hidden"></div>
 <button type="button" id="chatHide"><span class="t">コメントを非表示</span><span class="cnt" id="chatHideN"></span></button>
@@ -798,7 +811,7 @@ let C = Object.assign({ n: 1, marks: [], doneAt: 0 }, WATCH ? {} : readJSON(CKEY
 if (!Array.isArray(C.marks)) C.marks = [];
 C.marks = C.marks.slice(0, Math.max(0, C.n - 1));
 while (C.marks.length < C.n - 1) C.marks.push(null);
-const live = { peer: null, viewers: new Map(), mic: null, state: 'off' };   // 配信の状態
+const live = { peer: null, viewers: new Map(), mic: null, state: 'off', likes: 0 };   // 配信の状態
 const save = () => { if (WATCH) return; writeJSON(KEY, S); liveDirty(); };
 const saveT = () => { if (WATCH) return; writeJSON(TKEY, T); liveDirty(); };
 const saveC = () => { if (WATCH) return; writeJSON(CKEY, C); liveDirty(); };
@@ -1658,6 +1671,7 @@ async function liveStart() {
   if (!stream) { toast('先にカメラを起動してください'); return; }
   if (!normPass(S.live.pass)) { toast('先に視聴パスワードを決めてください'); $('#inLivePass').focus(); return; }
   liveUI('wait');
+  live.likes = 0; likeCountUI(0);                      // ハートは配信ごとに数え直す
   if (S.live.mic && !await micGet()) toast('マイクを使えませんでした。声なしで配信します', 3500);
   livePeer(0);
 }
@@ -1781,6 +1795,7 @@ function liveAccept(conn) {
     conn.send({ t: 'welcome' });
     if (v.vid) conn.send({ t: 'coins', n: coinGet(v.vid) });
     if (chatLog.length) conn.send({ t: 'chatlog', list: chatLog });
+    conn.send({ t: 'likes', n: live.likes, add: 0 });
     conn.send(liveSnapshot());
     liveSendImages(conn).then(() => liveSendNotes(conn, msg.have));
     v.call = live.peer.call(conn.peer, liveOutStream());
@@ -2041,6 +2056,7 @@ function viewerData(msg) {
   if (msg.t === 'coins') { viewerCoins(msg); return; }
   if (msg.t === 'viewers') { viewerWatchers(msg); return; }
   if (msg.t === 'gift') { giftShow(msg); return; }
+  if (msg.t === 'likes') { viewerLikes(msg); return; }
   if (msg.t === 'bye') { viewerWait('配信が止まりました。再開すると自動でつながります'); return; }
   if (msg.t === 'img') {
     const m = S.images.find(x => x.id === msg.id) || { id: msg.id, x: 50, y: 50, w: 35, op: 100 };
@@ -2370,6 +2386,7 @@ function viewerName(n) {
 }
 function liveOnMsg(v, msg) {
   if (msg.t === 'name') { const n = clip(msg.name, 20) ? viewerName(msg.name) : ''; if (n !== v.name) { v.name = n; liveUI(live.state); } return; }
+  if (msg.t === 'like') { likeRecv(v, msg.n); return; }
   if (msg.t !== 'chat' && msg.t !== 'sc' && msg.t !== 'gift') return;
   const now = Date.now();
   if (msg.t === 'gift') {                                   // ギフトは連打できるように別に数える（10秒に12回まで）
@@ -2891,6 +2908,107 @@ if (WATCH) {
   $('#pipBtn').addEventListener('click', pipToggle);
   ['enterpictureinpicture', 'leavepictureinpicture', 'webkitpresentationmodechanged', 'loadedmetadata', 'emptied'].forEach(ev => video.addEventListener(ev, pipUI));
   setInterval(pipUI, 2000);
+}
+
+/* ---------- ハート（TikTok 風のいいね） ----------
+   視聴者は画面をダブルタップするとハートを送れる（続けてトントン叩くと、叩くたびに1つずつ増える）。
+   視聴者はまとめて0.5秒ごとに送り、配信者が数えて（1人1秒に15個まで）全員に合計を配る。合計は配信ごとに0から。 */
+const LIKE_COLORS = ['❤️', '💖', '💗', '💕', '🩷', '❤️'];
+function likeHeart(x, y, big) {                        // タップした場所に大きなハートがぽんと出て、少し上がって消える
+  const fx = $('#likeFx'); if (!fx) return;
+  const el = document.createElement('span'); el.className = 'h'; el.textContent = '❤️';
+  const sz = big ? 84 : 64, rot = (Math.random() * 40 - 20);
+  el.style.fontSize = sz + 'px';
+  fx.appendChild(el);
+  const x0 = x - sz / 2, y0 = y - sz / 2;
+  const a = el.animate([
+    { transform: `translate(${x0}px,${y0}px) rotate(${rot}deg) scale(.2)`, opacity: 0 },
+    { transform: `translate(${x0}px,${y0}px) rotate(${rot}deg) scale(1.25)`, opacity: 1, offset: .18 },
+    { transform: `translate(${x0}px,${y0}px) rotate(${rot}deg) scale(1)`, opacity: 1, offset: .35 },
+    { transform: `translate(${x0}px,${y0 - 90}px) rotate(${rot}deg) scale(1.5)`, opacity: 0 }], { duration: 900, easing: 'ease-out' });
+  a.onfinish = () => el.remove();
+}
+let likeFloating = 0;
+function likeFloat(n) {                                // 右下から小さいハートがゆらゆら上がる（ほかの人のハート）
+  const fx = $('#likeFx'); if (!fx) return;
+  const W = innerWidth, H = innerHeight;
+  n = Math.min(n, 10);
+  for (let i = 0; i < n; i++) {
+    if (likeFloating > 40) return;
+    likeFloating++;
+    const el = document.createElement('span'); el.className = 'h';
+    el.textContent = LIKE_COLORS[Math.floor(Math.random() * LIKE_COLORS.length)];
+    const sz = 22 + Math.random() * 12; el.style.fontSize = sz + 'px';
+    fx.appendChild(el);
+    const x = W - 46 - Math.random() * 20, y = H * .72, sway = 18 + Math.random() * 22, dir = Math.random() < .5 ? -1 : 1;
+    const a = el.animate([
+      { transform: `translate(${x}px,${y}px) scale(.3)`, opacity: 0 },
+      { transform: `translate(${x + dir * sway * .5}px,${y - H * .1}px) scale(1)`, opacity: 1, offset: .2 },
+      { transform: `translate(${x - dir * sway}px,${y - H * .25}px) scale(1)`, opacity: .9, offset: .6 },
+      { transform: `translate(${x + dir * sway * .4}px,${y - H * .4}px) scale(.9)`, opacity: 0 }],
+      { duration: 1800 + Math.random() * 700, delay: i * 110, easing: 'ease-out', fill: 'backwards' });
+    a.onfinish = () => { el.remove(); likeFloating--; };
+  }
+}
+const likeFmt = n => n >= 10000 ? (Math.floor(n / 1000) / 10) + '万' : n.toLocaleString('ja-JP');
+function likeCountUI(n) {
+  const out = likeFmt(n);
+  [['#likeN', '#likes'], ['#liveLikeN', '#liveBadge .lk']].forEach(([a, b]) => {
+    const el = $(a); if (!el || el.textContent === out) return;
+    el.textContent = out;
+    const box = $(b); if (box && n) { box.classList.remove('bump'); void box.offsetWidth; box.classList.add('bump'); }
+  });
+}
+/* 配信者：受け取って数え、全員にまとめて配る */
+let likeAddPending = 0, likeBcTimer = 0;
+function likeRecv(v, n) {
+  n = Math.floor(+n) || 0; if (n <= 0) return;
+  const now = Date.now();
+  if (!v.lkAt || now - v.lkAt >= 1000) { v.lkAt = now; v.lkN = 0; }
+  n = Math.min(n, 15 - v.lkN); if (n <= 0) return;      // 1人1秒に15個まで
+  v.lkN += n; v.lkOwn = (v.lkOwn || 0) + n;
+  live.likes += n; likeAddPending += n;
+  likeCountUI(live.likes); likeFloat(n);
+  if (!likeBcTimer) likeBcTimer = setTimeout(likeBroadcast, 500);
+}
+function likeBroadcast() {
+  likeBcTimer = 0;
+  const add = likeAddPending; likeAddPending = 0;
+  live.viewers.forEach(v => {                          // 自分の分は自分の画面でもう出しているので、ほかの人の分だけ浮かべる
+    const others = Math.max(0, add - (v.lkOwn || 0)); v.lkOwn = 0;
+    if (v.conn.open) try { v.conn.send({ t: 'likes', n: live.likes, add: others }); } catch (_) {}
+  });
+}
+/* 視聴者：ダブルタップでハート、受け取った合計を出す */
+let likeShown = 0, likeQueue = 0, likeSendTimer = 0;
+function viewerLikes(msg) {
+  const n = Math.max(0, Math.floor(+msg.n) || 0);
+  likeShown = n; likeCountUI(n + likeQueue);
+  if (msg.add > 0) likeFloat(Math.floor(+msg.add));
+}
+function likeSend() {
+  likeSendTimer = 0;
+  if (!likeQueue) return;
+  const n = Math.min(likeQueue, 15); likeQueue -= n;
+  if (VW.conn && VW.conn.open) try { VW.conn.send({ t: 'like', n }); } catch (_) {}
+  if (likeQueue) likeSendTimer = setTimeout(likeSend, 1000);
+}
+function likeTap(x, y) {
+  likeHeart(x, y, false); likeFloat(1);
+  likeQueue++; likeCountUI(likeShown + likeQueue);
+  if (!likeSendTimer) likeSendTimer = setTimeout(likeSend, 500);
+}
+if (WATCH) {
+  // 2回目のタップでハート。そのあとも0.4秒以内に叩き続ければ、叩くたびにハートが出る（TikTok と同じ）
+  let lastT = 0, lastX = 0, lastY = 0, streak = false;
+  const skip = t => t.closest('button,input,textarea,select,label,a,#chatBar,#chat,#giftSheet,#scSheet,#notesView,#noteOne,#watchList,#panel,#watchBox,.sheet');
+  document.addEventListener('pointerup', e => {
+    if (e.button > 0 || !document.body.classList.contains('synced') || !VW.ok || skip(e.target)) { lastT = 0; streak = false; return; }
+    const now = Date.now(), near = Math.hypot(e.clientX - lastX, e.clientY - lastY) < (streak ? 120 : 50);
+    if (lastT && now - lastT < (streak ? 400 : 300) && near) { likeTap(e.clientX, e.clientY); streak = true; }
+    else streak = false;
+    lastT = now; lastX = e.clientX; lastY = e.clientY;
+  }, true);
 }
 
 /* ---------- 視聴者数と、見ている人 ----------
