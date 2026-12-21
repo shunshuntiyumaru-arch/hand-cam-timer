@@ -252,36 +252,6 @@ body.poster > :not(#postView):not(#toast):not(script){display:none !important}
 #postList .pi.ng .s{color:#ff6b81}
 #postDrop{display:none}
 body.poster.dragover #postView{outline:3px dashed var(--accent);outline-offset:-10px}
-/* ===== 管理ページ（別の端末から、視聴者と配信を管理する）===== */
-#adminView{display:none}
-body.admin #adminView{display:block;position:fixed;inset:0;z-index:200;overflow-y:auto;background:#0f1117;color:#fff;
-  padding:calc(14px + env(safe-area-inset-top)) 14px calc(30px + env(safe-area-inset-bottom))}
-body.admin > :not(#adminView):not(#toast):not(script){display:none !important}
-#adminView .wrap{max-width:760px;margin:0 auto}
-#adminView h2{font-size:15px;margin:22px 0 8px;color:#bcd}
-#adminView .am-top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-weight:800;font-size:16px}
-#adminView .am-top .st{font-size:13px;font-weight:700;padding:3px 10px;border-radius:999px;background:#2a2f3d}
-#adminView .am-top .st.on{background:#14532d;color:#86efac}
-#adminView button{font:inherit;color:#fff;background:#262b3a;border:1px solid rgba(255,255,255,.16);border-radius:9px;padding:8px 12px;font-size:14px;font-weight:700}
-#adminView button.on{background:var(--accent);color:#001018;border-color:transparent}
-#adminView button.danger.on{background:#ff3b5c;color:#fff}
-#adminView input,#adminView select{font:inherit;font-size:15px;color:#fff;background:#171a24;border:1px solid rgba(255,255,255,.2);border-radius:9px;padding:8px 10px;min-width:0}
-#adminView input[type=number]{width:96px}
-#adminView .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-#adminView .amr{background:#171a24;border:1px solid rgba(255,255,255,.1);border-radius:14px;padding:12px;margin-bottom:10px}
-#adminView .amr.off{opacity:.62}
-#adminView .amr.ban{border-color:#ff3b5c}
-#adminView .amh{display:flex;align-items:center;gap:8px;font-size:16px}
-#adminView .amh .dot{width:9px;height:9px;border-radius:50%;background:#556;flex:none;animation:none}
-#adminView .amr:not(.off) .amh .dot{background:#4ade80}
-#adminView .amh .tag{font-size:11px;font-weight:800;padding:2px 8px;border-radius:999px;background:#3a2030;color:#ff8fa3}
-#adminView .amn{display:flex;gap:18px;margin:6px 0 10px;font-size:15px;color:#cde}
-#adminView .amc{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}
-#adminView .amc .lb{font-size:12px;color:#99a;min-width:4.5em}
-#adminView .gc{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
-#adminView .gc label{display:flex;flex-direction:column;gap:4px;font-size:13px;background:#171a24;border:1px solid rgba(255,255,255,.1);border-radius:12px;padding:10px}
-#adminView .gc input{width:100%}
-#adminView .none{color:#889;font-size:14px;padding:8px 2px}
 /* ===== ハート（TikTok 風のいいね）===== */
 #likes{position:fixed;right:calc(10px + env(safe-area-inset-right));top:calc(52px + env(safe-area-inset-top));z-index:42;display:none;
   align-items:center;gap:4px;padding:6px 12px;border-radius:999px;border:1px solid rgba(255,255,255,.22);background:rgba(0,0,0,.45);color:#fff;
@@ -514,17 +484,6 @@ p[data-guide],li[data-guide]{position:relative;padding-right:30px}
   </div>
   <div id="postList"></div>
 </div>
-<div id="adminView">
-  <div class="wrap">
-    <div class="am-top"><span>🛠 管理</span><span class="st" id="amState">つなぎ中</span><span id="amTotal"></span></div>
-    <h2>1タップで送れるハートの数（全員）</h2>
-    <div class="bar" id="amDef"></div>
-    <h2>視聴者</h2>
-    <div id="amList"><div class="none">まだだれもいません</div></div>
-    <h2>ギフトの値段（コイン）</h2>
-    <div class="gc" id="amGifts"></div>
-  </div>
-</div>
 <div id="stage">
   <video id="video" playsinline autoplay muted></video>
   <div id="images"></div>
@@ -755,10 +714,6 @@ p[data-guide],li[data-guide]{position:relative;padding-right:30px}
         <label class="field">投稿用のリンク（自分用）<input type="text" id="postUrl" readonly aria-label="投稿用のリンク"></label>
         <div class="row"><button type="button" id="postShare">リンクを送る</button><button type="button" id="postCopy">コピー</button><button type="button" id="postNew">新しいリンクにする</button></div>
       </details>
-      <details class="postbox"><summary>🛠 管理ページ（別の端末から）</summary>
-        <label class="field">管理用のリンク（自分用）<input type="text" id="admUrl" readonly aria-label="管理用のリンク"></label>
-        <div class="row"><button type="button" id="admShare">リンクを送る</button><button type="button" id="admCopy">コピー</button><button type="button" id="admNew">新しいリンクにする</button></div>
-      </details>
       <div class="sctotal"><span id="notesTotal"></span><button type="button" class="linkbtn hidden" id="notesSee">見る</button><button type="button" class="linkbtn hidden" id="notesClear">全部消す</button></div>
       <div class="notelist" id="noteList"></div>
 
@@ -893,7 +848,6 @@ function merge(def, obj) {
 function readJSON(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (_) { return null; } }
 function writeJSON(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} }
 const WATCH = (location.hash.match(/[#&]watch=([\w-]+)/) || [])[1] || null;   // 視聴モード
-const ADMIN = (m => m ? { id: m[1], key: m[2] } : null)(location.hash.match(/[#&]admin=([\w-]+)\.([a-z0-9]+)/));   // 管理ページ
 const POST = (m => m ? { id: m[1], key: m[2] } : null)(location.hash.match(/[#&]post=([\w-]+)\.([a-z0-9]+)/));   // ノート投稿用（iPad など）
 const savedS = WATCH ? null : readJSON(KEY);
 const firstVisit = !WATCH && !savedS;
@@ -1811,7 +1765,7 @@ function livePeer(tries) {
   const peer = new Peer(liveId(), PEER_OPTS);
   live.peer = peer;
   let wasOpen = false;
-  peer.on('open', () => { wasOpen = true; if (live.peer === peer) liveUI('on'); });
+  peer.on('open', () => { wasOpen = true; if (live.peer === peer) { liveUI('on'); liveRegister(); } });
   peer.on('connection', conn => {
     if (conn.metadata && conn.metadata.probe) {          // 自分の名前が載っているかの確かめ（liveSelfCheck）
       if (liveProbing && conn.peer === liveProbing.id) liveProbing.fin('ok');
@@ -1933,7 +1887,7 @@ function liveStop() {
   liveBroadcast({ t: 'bye' });
   const peer = live.peer; live.peer = null;
   live.viewers.forEach(v => { try { v.call && v.call.close(); } catch (_) {} try { v.conn.close(); } catch (_) {} });
-  live.viewers.clear(); live.posters.clear();
+  live.viewers.clear(); live.posters.clear(); live.admins.forEach(a => { try { a.conn.close(); } catch (_) {} }); live.admins.clear(); live.regSid = '';
   if (live.mic) { live.mic.stop(); live.mic = null; }
   if (peer) setTimeout(() => peer.destroy(), 300);
   liveUI('off');
@@ -2704,7 +2658,7 @@ function postKey(renew) {
 }
 const postKeyOk = k => typeof k === 'string' && k.length >= 20 && k === postKey();
 const postUrl = () => location.origin + location.pathname + location.search + '#post=' + liveId() + '.' + postKey();
-function postUI() { const i = $('#postUrl'); if (i) i.value = postUrl(); const a = $('#admUrl'); if (a) a.value = admUrl(); }
+function postUI() { const i = $('#postUrl'); if (i) i.value = postUrl(); }
 async function postOnMsg(v, msg) {
   if (msg.t !== 'notepost') return;
   let buf = msg.buf; const ref = String(msg.ref || '').slice(0, 40);
@@ -2721,21 +2675,6 @@ async function postOnMsg(v, msg) {
   } catch (_) { fail('save'); }
 }
 if (!WATCH) {
-  $('#admCopy').addEventListener('click', async () => {
-    try { await navigator.clipboard.writeText(admUrl()); toast('管理用のリンクをコピーしました'); }
-    catch (_) { const i = $('#admUrl'); i.focus(); i.select(); toast('リンクを選択しました。長押しでコピーしてください'); }
-  });
-  $('#admShare').addEventListener('click', async () => {
-    if (navigator.share) { try { await navigator.share({ title: '管理ページ（自分用）', url: admUrl() }); } catch (_) {} }
-    else $('#admCopy').click();
-  });
-  $('#admNew').addEventListener('click', () => {
-    if (!confirm('新しいリンクにしますか？前のリンクでは管理できなくなります。')) return;
-    admKey(true);
-    live.admins.forEach(a => { try { a.conn.send({ t: 'badadmin' }); a.conn.close(); } catch (_) {} });
-    live.admins.clear();
-    postUI(); toast('管理用のリンクを新しくしました');
-  });
   $('#postCopy').addEventListener('click', async () => {
     try { await navigator.clipboard.writeText(postUrl()); toast('投稿用のリンクをコピーしました'); }
     catch (_) { const i = $('#postUrl'); i.focus(); i.select(); toast('リンクを選択しました。長押しでコピーしてください'); }
@@ -2959,8 +2898,17 @@ function admKey(renew) {
   }
   return k;
 }
+/* 管理サイト（admin.html）に、いま配信していることを知らせる。Firestore の lives に1件登録する（管理者だけが読める）。
+   管理サイトはこの中の合言葉を使って、この端末につないで管理する。配信者の画面からは管理サイトへ行けない。登録できなくても配信には影響しない */
+async function liveRegister() {
+  if (live.regSid || WATCH || POST) return;
+  const a = new Uint8Array(16); crypto.getRandomValues(a);
+  const sid = 'lv-' + [...a].map(x => (x % 36).toString(36)).join('');
+  live.regSid = sid;
+  try { await fsSet('lives/' + sid, { liveId: liveId(), key: admKey(), name: clip(S.live.hname, 20), startedAt: new Date() }); }
+  catch (_) { live.regSid = ''; }                     // 次に待ち合わせサーバーにつながったときにやり直す
+}
 const admKeyOk = k => typeof k === 'string' && k.length >= 20 && k === admKey();
-const admUrl = () => location.origin + location.pathname + location.search + '#admin=' + liveId() + '.' + admKey();
 const mulStore = () => { const m = readJSON(MULKEY) || {}; return { def: Math.min(100, Math.max(1, Math.floor(+m.def) || 1)), by: m.by && typeof m.by === 'object' ? m.by : {} }; };
 const mulOf = vid => { const m = mulStore(); const k = Math.floor(+m.by[vid]); return k >= 1 ? Math.min(100, k) : m.def; };
 const banBook = () => readJSON(BANKEY) || {}, muteBook = () => readJSON(MUTEKEY) || {}, knownBook = () => readJSON(KNOWNKEY) || {};
@@ -3538,126 +3486,11 @@ function startPoster() {
   connect();
 }
 
-/* ---------- 管理ページ（別の端末）：視聴者ごとのコイン・1タップのハート数・コメント禁止・退出、ギフトの値段 ---------- */
-function startAdmin() {
-  document.body.classList.add('admin');
-  document.title = '管理｜勉強生配信';
-  const A = { peer: null, conn: null, ok: false, dead: false, retry: 0, slow: 0 };
-  const rows = new Map(), giftIn = new Map();
-  let order = '';
-  const state = (t, on) => { const e = $('#amState'); e.textContent = t; e.classList.toggle('on', !!on); };
-  const send = m => {
-    if (A.ok && A.conn && A.conn.open) { try { A.conn.send(m); return true; } catch (_) {} }
-    toast('つながっていません'); return false;
-  };
-  const num = n => Number(n).toLocaleString('ja-JP');
-  const MULS = [1, 2, 3, 5, 10, 20, 50, 100];
-  const def = $('#amDef');
-  MULS.forEach(k => { const b = document.createElement('button'); b.type = 'button'; b.dataset.k = k; b.textContent = k + '個'; b.addEventListener('click', () => send({ t: 'mul', k })); def.appendChild(b); });
-  const mkRow = vid => {
-    const el = document.createElement('div'); el.className = 'amr'; el.dataset.vid = vid;
-    el.innerHTML = '<div class="amh"><span class="dot"></span><b class="nm"></b><span class="tag hidden"></span></div>' +
-      '<div class="amn"><span class="co"></span><span class="lk"></span></div>' +
-      '<div class="amc"><span class="lb">コイン</span><button type="button" data-c="10">+10</button><button type="button" data-c="100">+100</button><button type="button" data-c="500">+500</button><button type="button" data-c="-100">−100</button>' +
-      '<input type="number" inputmode="numeric" min="1" placeholder="数" class="cn"><button type="button" data-cs="1">配る</button><button type="button" data-cs="-1">引く</button></div>' +
-      '<div class="amc"><span class="lb">ハート</span><select class="ms"></select>' +
-      '<button type="button" data-mute="1">コメント禁止</button><button type="button" class="danger" data-ban="1">配信から外す</button></div>';
-    const ms = el.querySelector('.ms');
-    [[0, '全員と同じ'], ...MULS.map(k => [k, k + '個 / 1タップ'])].forEach(([k, t]) => { const o = document.createElement('option'); o.value = k; o.textContent = t; ms.appendChild(o); });
-    el.addEventListener('click', e => {
-      const b = e.target.closest('button'); if (!b) return;
-      const row = rows.get(vid); if (!row) return;
-      if (b.dataset.c) send({ t: 'coin', vid, delta: +b.dataset.c });
-      else if (b.dataset.cs) { const inp = el.querySelector('.cn'), n = Math.floor(+inp.value); if (!(n >= 1)) { toast('数を入れてください'); return; } if (send({ t: 'coin', vid, delta: n * +b.dataset.cs })) inp.value = ''; }
-      else if (b.dataset.mute) send({ t: 'mute', vid, on: !row.d.muted });
-      else if (b.dataset.ban) {
-        if (!row.d.banned && !confirm(`「${row.d.name}」を配信から外しますか？（もう入れなくなります）`)) return;
-        send({ t: 'ban', vid, on: !row.d.banned });
-      }
-    });
-    ms.addEventListener('change', () => send({ t: 'mul', vid, k: +ms.value }));
-    rows.set(vid, { el, d: null });
-    return rows.get(vid);
-  };
-  const render = m => {
-    state(m.state === 'on' ? '配信中' : '配信していません', m.state === 'on');
-    $('#amTotal').textContent = '❤️ ' + num(m.total);
-    [...def.children].forEach(b => b.classList.toggle('on', +b.dataset.k === m.defMul));
-    const list = (m.list || []).slice().sort((a, b) => (b.online - a.online) || (b.likes - a.likes) || (b.coins - a.coins) || a.name.localeCompare(b.name));
-    const box = $('#amList');
-    if (!list.length) { box.innerHTML = '<div class="none">まだだれもいません</div>'; rows.clear(); order = ''; }
-    else {
-      const none = box.querySelector('.none'); if (none) none.remove();
-      list.forEach(d => {
-        const row = rows.get(d.vid) || mkRow(d.vid); row.d = d; const el = row.el;
-        el.classList.toggle('off', !d.online); el.classList.toggle('ban', d.banned);
-        el.querySelector('.nm').textContent = d.name;
-        const tag = el.querySelector('.tag'); tag.classList.toggle('hidden', !d.banned && !d.muted); tag.textContent = d.banned ? '外している' : 'コメント禁止中';
-        el.querySelector('.co').textContent = '🪙 ' + num(d.coins); el.querySelector('.lk').textContent = '❤️ ' + num(d.likes);
-        const ms = el.querySelector('.ms'); if (document.activeElement !== ms) ms.value = String(d.mul);
-        const mb = el.querySelector('[data-mute]'); mb.classList.toggle('on', d.muted); mb.textContent = d.muted ? 'コメント禁止を解く' : 'コメント禁止';
-        const bb = el.querySelector('[data-ban]'); bb.classList.toggle('on', d.banned); bb.textContent = d.banned ? '外すのをやめる' : '配信から外す';
-      });
-      const key = list.map(d => d.vid).join(',');
-      if (key !== order) { order = key; list.forEach(d => box.appendChild(rows.get(d.vid).el)); }
-    }
-    const gb = $('#amGifts');
-    (m.gifts || []).forEach(g => {
-      let r = giftIn.get(g.id);
-      if (!r) {
-        const lab = document.createElement('label'), nm = document.createElement('span'), inp = document.createElement('input');
-        inp.type = 'number'; inp.inputMode = 'numeric'; inp.min = 1; inp.max = 99999;
-        inp.addEventListener('change', () => send({ t: 'giftcost', id: g.id, cost: inp.value === '' ? 0 : +inp.value }));
-        lab.append(nm, inp); gb.appendChild(lab); r = { nm, inp }; giftIn.set(g.id, r);
-      }
-      r.nm.textContent = `${g.e} ${g.name}`; r.inp.placeholder = String(g.def);
-      if (document.activeElement !== r.inp) r.inp.value = String(g.cost);
-    });
-  };
-  const tryConn = () => {
-    clearTimeout(A.retry);
-    if (A.dead || !A.peer || A.peer.destroyed) return;
-    if (A.peer.disconnected) { A.retry = setTimeout(tryConn, 3000); return; }
-    if (A.conn) { const o = A.conn; A.conn = null; try { o.close(); } catch (_) {} }
-    A.ok = false;
-    const c = A.peer.connect(ADMIN.id, { reliable: true }); A.conn = c;
-    clearTimeout(A.slow);
-    A.slow = setTimeout(() => {
-      if (A.conn !== c || c.open || A.dead) return;
-      const old = A.peer; A.peer = null; A.conn = null;
-      setTimeout(() => { try { old && old.destroy(); } catch (_) {} }, 0);
-      connect();
-    }, 12000);
-    c.on('open', () => { clearTimeout(A.slow); c.send({ t: 'hello', admin: ADMIN.key }); });
-    c.on('data', m => {
-      if (!m || !m.t) return;
-      if (m.t === 'adm') { A.ok = true; render(m); }
-      if (m.t === 'badadmin') { A.dead = true; A.ok = false; state('このリンクは使えません'); try { c.close(); } catch (_) {} }
-    });
-    c.on('close', () => { if (A.conn !== c || A.dead) return; A.ok = false; state('つながっていません'); A.retry = setTimeout(tryConn, 3000); });
-  };
-  const connect = () => {
-    const peer = new Peer(PEER_OPTS); A.peer = peer;
-    peer.on('open', tryConn);
-    peer.on('disconnected', () => setTimeout(() => { if (A.peer === peer && !peer.destroyed && peer.disconnected) peer.reconnect(); }, 2000));
-    peer.on('error', e => {
-      if (A.dead) return;
-      if (e.type === 'peer-unavailable') { A.ok = false; state('配信していません'); A.retry = setTimeout(tryConn, 3000); }
-      else if (/network|server-error|socket/.test(e.type)) { state('つながっていません'); setTimeout(() => { if (A.peer !== peer) return; if (peer.destroyed) connect(); else if (peer.disconnected) peer.reconnect(); }, 5000); }
-    });
-  };
-  setInterval(() => { if (A.conn && A.conn.open) try { A.conn.send({ t: 'ping' }); } catch (_) {} }, 3000);
-  setInterval(() => { if (!A.dead && A.peer && A.peer.destroyed) connect(); }, 5000);
-  if (typeof Peer !== 'function') { state('部品を読み込めませんでした'); return; }
-  connect();
-}
-
 /* ---------- 起動 ---------- */
 applyStyle(); applyVideo(); render();
 keepAwake();
 if (WATCH) startViewer();
 else if (POST) startPoster();
-else if (ADMIN) startAdmin();
 else {
   giftCostLoad();
   applyGuides(); syncUI();

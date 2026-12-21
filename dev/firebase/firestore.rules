@@ -19,6 +19,23 @@ service cloud.firestore {
     match /owners/{uid} {
       allow read, write: if request.auth != null && request.auth.uid == uid;
     }
+    // いま行われている配信の登録（管理サイト admin.html が読む）。配信者の端末が、ログインなしで1件だけ作れる。
+    // 合言葉（key）が入っているので、読めるのは管理者だけ。管理者は admins/{uid} がある人（コンソールで手で作る）
+    match /lives/{sid} {
+      allow create: if sid.matches('lv-[a-z0-9]{16}')
+        && request.resource.data.keys().hasOnly(['liveId', 'key', 'name', 'startedAt'])
+        && request.resource.data.liveId is string && request.resource.data.liveId.matches('hct-[a-z0-9]{9}')
+        && request.resource.data.key is string && request.resource.data.key.size() >= 20 && request.resource.data.key.size() <= 40
+        && request.resource.data.name is string && request.resource.data.name.size() <= 20
+        && request.resource.data.startedAt is timestamp;
+      allow get, list, delete: if isAdmin();
+    }
+    match /admins/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid;
+    }
+    function isAdmin() {
+      return request.auth != null && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
     function valid(calId) {
       return calId.matches('cal-[0-9a-f]{40}')
         && request.resource.data.keys().hasOnly(['owner', 'events', 'updatedAt'])

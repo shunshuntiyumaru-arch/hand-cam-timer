@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#0f1117">
+<title>配信の管理</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700;900&display=swap">
+<style>
+:root{--ui-font:"Noto Sans JP","Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic UI","Meiryo",sans-serif;--accent:#4cc2ff}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;background:#0f1117;color:#fff;font-family:var(--ui-font);-webkit-text-size-adjust:100%}
+.hidden{display:none!important}
+.wrap{max-width:820px;margin:0 auto;padding:calc(16px + env(safe-area-inset-top)) 14px calc(40px + env(safe-area-inset-bottom))}
+button{font:inherit;color:#fff;background:#262b3a;border:1px solid rgba(255,255,255,.16);border-radius:9px;padding:8px 12px;font-size:14px;font-weight:700;cursor:pointer}
+button.on{background:var(--accent);color:#001018;border-color:transparent}
+button.danger.on{background:#ff3b5c;color:#fff}
+button.big{padding:14px 22px;font-size:17px;background:var(--accent);color:#001018;border:none}
+input,select{font:inherit;font-size:15px;color:#fff;background:#171a24;border:1px solid rgba(255,255,255,.2);border-radius:9px;padding:8px 10px;min-width:0;color-scheme:dark}
+input[type=number]{width:96px}
+h1{font-size:18px;margin:0}
+.top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:6px}
+.top .sp{flex:1}
+.note{color:#99a;font-size:13px}
+.center{display:flex;flex-direction:column;align-items:center;gap:16px;padding:70px 10px;text-align:center}
+.uid{font-family:ui-monospace,Menlo,monospace;background:#171a24;border-radius:8px;padding:8px 12px;user-select:all;word-break:break-all}
+/* 配信ごとの枠 */
+.live{background:#12151e;border:1px solid rgba(255,255,255,.1);border-radius:16px;margin:14px 0;overflow:hidden}
+.live>summary{list-style:none;display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:14px;font-size:16px;font-weight:800;cursor:pointer}
+.live>summary::-webkit-details-marker{display:none}
+.live .st{font-size:12px;font-weight:700;padding:3px 10px;border-radius:999px;background:#2a2f3d;color:#bbc}
+.live.on .st{background:#14532d;color:#86efac}
+.live .meta{color:#bcd;font-size:14px;font-weight:700}
+.live .meta.sp{flex:1}
+.live .body{padding:0 14px 14px}
+.live h2{font-size:14px;margin:18px 0 8px;color:#bcd}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.amr{background:#171a24;border:1px solid rgba(255,255,255,.1);border-radius:14px;padding:12px;margin-bottom:10px}
+.amr.off{opacity:.62}
+.amr.ban{border-color:#ff3b5c}
+.amh{display:flex;align-items:center;gap:8px;font-size:16px}
+.amh .dot{width:9px;height:9px;border-radius:50%;background:#556;flex:none}
+.amr:not(.off) .amh .dot{background:#4ade80}
+.amh .tag{font-size:11px;font-weight:800;padding:2px 8px;border-radius:999px;background:#3a2030;color:#ff8fa3}
+.amn{display:flex;gap:18px;margin:6px 0 10px;font-size:15px;color:#cde}
+.amc{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}
+.amc .lb{font-size:12px;color:#99a;min-width:4.5em}
+.gc{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px}
+.gc label{display:flex;flex-direction:column;gap:4px;font-size:13px;background:#171a24;border:1px solid rgba(255,255,255,.1);border-radius:12px;padding:10px}
+.gc input{width:100%}
+.none{color:#889;font-size:14px;padding:8px 2px}
+#toast{position:fixed;left:50%;bottom:calc(30px + env(safe-area-inset-bottom));transform:translateX(-50%);background:rgba(0,0,0,.85);color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;z-index:50;opacity:0;pointer-events:none;transition:opacity .2s}
+#toast.show{opacity:1}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div id="vLogin" class="center hidden">
+    <h1>🛠 配信の管理</h1>
+    <button type="button" class="big" id="loginBtn" disabled>Google でログイン</button>
+    <div class="note" id="loginMsg"></div>
+  </div>
+  <div id="vDenied" class="center hidden">
+    <h1>管理者として登録されていません</h1>
+    <div class="note">このアカウントのID</div>
+    <div class="uid" id="deniedUid"></div>
+    <div class="note">Firestore の <b>admins</b> に、このIDと同じ名前の文書を作ると使えます。</div>
+    <button type="button" id="deniedOut">ログアウト</button>
+  </div>
+  <div id="vMain" class="hidden">
+    <div class="top"><h1>🛠 配信の管理</h1><span class="note" id="mainSub"></span><span class="sp"></span><button type="button" id="outBtn">ログアウト</button></div>
+    <div id="lives"></div>
+    <div class="none" id="noLives">いま配信している人はいません</div>
+  </div>
+</div>
+<div id="toast"></div>
+<script src="vendor/peerjs.min.js"></script>
+<script src="vendor/firebase-app-compat.js"></script>
+<script src="vendor/firebase-auth-compat.js"></script>
+<script>
+(() => {
+'use strict';
+/* 勉強生配信の管理サイト。このサイトで行われているすべての配信を、一覧で管理する。
+   配信は配信者の端末が Firestore の lives に登録する（管理者だけが読める）。ここで一覧を読み、配信ごとに配信者の端末へつないで操作する。
+   管理者は Google でログインした人のうち、Firestore の admins/{uid} がある人だけ（ルールは dev/firebase/firestore.rules）。 */
+const $ = s => document.querySelector(s);
+const EMU = /[?&]fb=emu\b/.test(location.search);
+const FB = {
+  apiKey: 'AIzaSyCaWCjoeOBMGcHR-JuBfRI9rdHxjAiMvlI',
+  authDomain: 'hand-cam-timer.firebaseapp.com',
+  projectId: EMU ? 'demo-hct' : 'hand-cam-timer',
+  storageBucket: 'hand-cam-timer.firebasestorage.app',
+  messagingSenderId: '209472770896',
+  appId: '1:209472770896:web:c0e348233ec9b3dd96d255'
+};
+const FS_ROOT = (EMU ? 'http://127.0.0.1:8080' : 'https://firestore.googleapis.com') + `/v1/projects/${FB.projectId}/databases/(default)`;
+const SIG = (() => {                                   // テスト用：?sig=127.0.0.1:9000 で待ち合わせサーバーを差し替え
+  const m = location.search.match(/[?&]sig=([\w.-]+)(?::(\d+))?/);
+  return m ? { host: m[1], port: +(m[2] || 9000), path: '/', secure: false } : {};
+})();
+const PEER_OPTS = Object.assign({ config: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] } }, SIG);
+const LIVE_KEEP = 12 * 3600e3;                          // 登録から12時間以内の配信だけ見る
+
+let toastT = 0;
+function toast(t, ms = 2200) { const e = $('#toast'); e.textContent = t; e.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove('show'), ms); }
+const show = id => ['vLogin', 'vDenied', 'vMain'].forEach(x => $('#' + x).classList.toggle('hidden', x !== id));
+const num = n => Number(n).toLocaleString('ja-JP');
+
+/* ---------- Firestore（REST） ---------- */
+function fsDec(f) {
+  if (!f) return null;
+  if ('stringValue' in f) return f.stringValue;
+  if ('integerValue' in f) return +f.integerValue;
+  if ('doubleValue' in f) return f.doubleValue;
+  if ('booleanValue' in f) return f.booleanValue;
+  if ('timestampValue' in f) return f.timestampValue;
+  if ('arrayValue' in f) return (f.arrayValue.values || []).map(fsDec);
+  if ('mapValue' in f) return Object.fromEntries(Object.entries(f.mapValue.fields || {}).map(([k, x]) => [k, fsDec(x)]));
+  return null;
+}
+async function fs(method, path, token, body) {
+  const r = await fetch(`${FS_ROOT}${path}`, { method, headers: Object.assign({ 'Content-Type': 'application/json' }, token ? { Authorization: 'Bearer ' + token } : {}), body: body ? JSON.stringify(body) : undefined });
+  if (r.status === 404) return null;
+  if (!r.ok) { const e = new Error('Firestore ' + r.status); e.status = r.status; throw e; }
+  return method === 'DELETE' ? true : r.json();
+}
+async function listLives(token) {                       // 新しい順。12時間より古い登録は消す
+  const rows = await fs('POST', '/documents:runQuery', token, { structuredQuery: {
+    from: [{ collectionId: 'lives' }], orderBy: [{ field: { fieldPath: 'startedAt' }, direction: 'DESCENDING' }], limit: 100 } });
+  const out = [], seen = new Set();
+  for (const r of rows || []) {
+    if (!r.document) continue;
+    const d = fsDec({ mapValue: { fields: r.document.fields || {} } }), name = r.document.name;
+    const at = Date.parse(d.startedAt);
+    if (!(at > Date.now() - LIVE_KEEP)) { fs('DELETE', '/documents/lives/' + name.split('/').pop(), token).catch(() => {}); continue; }
+    if (seen.has(d.liveId)) continue;                   // 同じ配信者が何度か始めたら、いちばん新しいものだけ
+    seen.add(d.liveId); out.push({ liveId: d.liveId, key: d.key, name: d.name || '', at });
+  }
+  return out;
+}
+
+/* ---------- 配信ごとの枠 ---------- */
+const MULS = [1, 2, 3, 5, 10, 20, 50, 100];
+const panels = new Map();                                // liveId → panel
+let peer = null;
+function makePanel(info) {
+  const P = { info, conn: null, ok: false, open: false, slow: 0, rows: new Map(), gifts: new Map(), order: '', last: 0 };
+  const el = document.createElement('details'); el.className = 'live';
+  el.innerHTML = '<summary><span class="nm"></span><span class="st">つなぎ中</span><span class="meta sp"></span><span class="meta tot"></span></summary>' +
+    '<div class="body"><h2>1タップで送れるハートの数（この配信の標準）</h2><div class="bar def"></div>' +
+    '<h2>視聴者</h2><div class="list"><div class="none">まだだれもいません</div></div>' +
+    '<h2>ギフトの値段（コイン）</h2><div class="gc"></div></div>';
+  P.el = el;
+  const send = m => {
+    if (P.ok && P.conn && P.conn.open) { try { P.conn.send(m); return true; } catch (_) {} }
+    toast('この配信につながっていません'); return false;
+  };
+  P.send = send;
+  const def = el.querySelector('.def');
+  MULS.forEach(k => { const b = document.createElement('button'); b.type = 'button'; b.dataset.k = k; b.textContent = k + '個'; b.addEventListener('click', () => send({ t: 'mul', k })); def.appendChild(b); });
+  const mkRow = vid => {
+    const r = document.createElement('div'); r.className = 'amr'; r.dataset.vid = vid;
+    r.innerHTML = '<div class="amh"><span class="dot"></span><b class="nm"></b><span class="tag hidden"></span></div>' +
+      '<div class="amn"><span class="co"></span><span class="lk"></span></div>' +
+      '<div class="amc"><span class="lb">コイン</span><button type="button" data-c="10">+10</button><button type="button" data-c="100">+100</button><button type="button" data-c="500">+500</button><button type="button" data-c="-100">−100</button>' +
+      '<input type="number" inputmode="numeric" min="1" placeholder="数" class="cn"><button type="button" data-cs="1">配る</button><button type="button" data-cs="-1">引く</button></div>' +
+      '<div class="amc"><span class="lb">ハート</span><select class="ms"></select>' +
+      '<button type="button" data-mute="1">コメント禁止</button><button type="button" class="danger" data-ban="1">配信から外す</button></div>';
+    const ms = r.querySelector('.ms');
+    [[0, '標準と同じ'], ...MULS.map(k => [k, k + '個 / 1タップ'])].forEach(([k, t]) => { const o = document.createElement('option'); o.value = k; o.textContent = t; ms.appendChild(o); });
+    r.addEventListener('click', e => {
+      const b = e.target.closest('button'); if (!b) return;
+      const row = P.rows.get(vid); if (!row) return;
+      if (b.dataset.c) send({ t: 'coin', vid, delta: +b.dataset.c });
+      else if (b.dataset.cs) { const inp = r.querySelector('.cn'), n = Math.floor(+inp.value); if (!(n >= 1)) { toast('数を入れてください'); return; } if (send({ t: 'coin', vid, delta: n * +b.dataset.cs })) inp.value = ''; }
+      else if (b.dataset.mute) send({ t: 'mute', vid, on: !row.d.muted });
+      else if (b.dataset.ban) {
+        if (!row.d.banned && !confirm(`「${row.d.name}」をこの配信から外しますか？（もう入れなくなります）`)) return;
+        send({ t: 'ban', vid, on: !row.d.banned });
+      }
+    });
+    ms.addEventListener('change', () => send({ t: 'mul', vid, k: +ms.value }));
+    P.rows.set(vid, { el: r, d: null });
+    return P.rows.get(vid);
+  };
+  P.render = m => {
+    el.classList.toggle('on', m.state === 'on');
+    el.querySelector('.st').textContent = m.state === 'on' ? '配信中' : '準備中';
+    const n = (m.list || []).filter(d => d.online).length;
+    el.querySelector('.tot').textContent = `👀 ${n}人　❤️ ${num(m.total)}`;
+    [...def.children].forEach(b => b.classList.toggle('on', +b.dataset.k === m.defMul));
+    const list = (m.list || []).slice().sort((a, b) => (b.online - a.online) || (b.likes - a.likes) || (b.coins - a.coins) || a.name.localeCompare(b.name));
+    const box = el.querySelector('.list');
+    if (!list.length) { box.innerHTML = '<div class="none">まだだれもいません</div>'; P.rows.clear(); P.order = ''; }
+    else {
+      const none = box.querySelector('.none'); if (none) none.remove();
+      list.forEach(d => {
+        const row = P.rows.get(d.vid) || mkRow(d.vid); row.d = d; const r = row.el;
+        r.classList.toggle('off', !d.online); r.classList.toggle('ban', d.banned);
+        r.querySelector('.nm').textContent = d.name;
+        const tag = r.querySelector('.tag'); tag.classList.toggle('hidden', !d.banned && !d.muted); tag.textContent = d.banned ? '外している' : 'コメント禁止中';
+        r.querySelector('.co').textContent = '🪙 ' + num(d.coins); r.querySelector('.lk').textContent = '❤️ ' + num(d.likes);
+        const ms = r.querySelector('.ms'); if (document.activeElement !== ms) ms.value = String(d.mul);
+        const mb = r.querySelector('[data-mute]'); mb.classList.toggle('on', d.muted); mb.textContent = d.muted ? 'コメント禁止を解く' : 'コメント禁止';
+        const bb = r.querySelector('[data-ban]'); bb.classList.toggle('on', d.banned); bb.textContent = d.banned ? '外すのをやめる' : '配信から外す';
+      });
+      const key = list.map(d => d.vid).join(',');
+      if (key !== P.order) { P.order = key; list.forEach(d => box.appendChild(P.rows.get(d.vid).el)); }
+    }
+    const gb = el.querySelector('.gc');
+    (m.gifts || []).forEach(g => {
+      let r = P.gifts.get(g.id);
+      if (!r) {
+        const lab = document.createElement('label'), nm = document.createElement('span'), inp = document.createElement('input');
+        inp.type = 'number'; inp.inputMode = 'numeric'; inp.min = 1; inp.max = 99999;
+        inp.addEventListener('change', () => send({ t: 'giftcost', id: g.id, cost: inp.value === '' ? 0 : +inp.value }));
+        lab.append(nm, inp); gb.appendChild(lab); r = { nm, inp }; P.gifts.set(g.id, r);
+      }
+      r.nm.textContent = `${g.e} ${g.name}`; r.inp.placeholder = String(g.def);
+      if (document.activeElement !== r.inp) r.inp.value = String(g.cost);
+    });
+  };
+  P.label = () => {
+    el.querySelector('.nm').textContent = (P.info.name || '配信') + '　' + P.info.liveId.replace(/^hct-/, '').slice(0, 5);
+    el.querySelector('.meta.sp').textContent = new Date(P.info.at).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' }) + ' に登録';
+  };
+  P.label();
+  P.status = (t, on) => { el.classList.toggle('on', !!on); el.querySelector('.st').textContent = t; };
+  P.connect = () => {
+    if (!peer || peer.destroyed || peer.disconnected) return;
+    if (P.conn) { const o = P.conn; P.conn = null; try { o.close(); } catch (_) {} }
+    P.ok = false;
+    const c = peer.connect(P.info.liveId, { reliable: true }); P.conn = c;
+    c.on('open', () => c.send({ t: 'hello', admin: P.info.key }));
+    c.on('data', m => {
+      if (!m || !m.t) return;
+      if (m.t === 'adm') { const was = P.ok; P.ok = true; P.last = Date.now(); P.render(m); if (!was) layout(); }
+      if (m.t === 'badadmin') { P.ok = false; P.dead = true; P.status('操作できません（合言葉が合いません）'); try { c.close(); } catch (_) {} }
+    });
+    c.on('close', () => { if (P.conn !== c) return; P.ok = false; if (!P.dead) P.status('配信していません'); });
+  };
+  return P;
+}
+function layout() {
+  const box = $('#lives'), list = [...panels.values()].sort((a, b) => (b.ok - a.ok) || (b.info.at - a.info.at));
+  const key = list.map(P => P.info.liveId).join(',');
+  if (key !== layout.key) { layout.key = key; list.forEach(P => box.appendChild(P.el)); }   // 並びが変わったときだけ動かす（入力中の欄から外れないように）
+  $('#noLives').classList.toggle('hidden', !!list.length);
+  const on = list.filter(P => P.ok).length;
+  $('#mainSub').textContent = list.length ? `配信中 ${on}件` + (list.length > on ? ` ／ 終わった・つながらない ${list.length - on}件` : '') : '';
+}
+function ensurePeer() {
+  if (peer && !peer.destroyed) return;
+  const p = new Peer(PEER_OPTS); peer = p;
+  p.on('open', () => panels.forEach(P => P.connect()));
+  p.on('disconnected', () => setTimeout(() => { if (peer === p && !p.destroyed && p.disconnected) p.reconnect(); }, 2000));
+  p.on('error', e => {
+    if (e.type === 'peer-unavailable') {
+      const id = ((e.message || '').match(/peer (\S+)/) || [])[1], P = panels.get(id);
+      if (P) { P.ok = false; if (!P.dead) P.status('配信していません'); layout(); }
+    }
+  });
+}
+let listTimer = 0, authToken = null, user = null;
+async function refresh() {
+  clearTimeout(listTimer);
+  if (!user) return;
+  try {
+    const token = await user.getIdToken();
+    const infos = await listLives(token);
+    ensurePeer();
+    const ids = new Set(infos.map(i => i.liveId));
+    infos.forEach(i => {
+      let P = panels.get(i.liveId);
+      if (!P) { P = makePanel(i); panels.set(i.liveId, P); $('#lives').appendChild(P.el); if (peer && peer.open) P.connect(); }
+      else if (P.info.key !== i.key) { P.info = i; P.dead = false; P.label(); if (peer && peer.open) P.connect(); }
+    });
+    panels.forEach((P, id) => { if (!ids.has(id)) { try { P.conn && P.conn.close(); } catch (_) {} P.el.remove(); panels.delete(id); } });
+    panels.forEach(P => { if (!P.ok && !P.dead && peer && peer.open && !(P.conn && P.conn.open)) P.connect(); });   // つながっていない配信は、始まったか確かめる
+    layout();
+  } catch (e) { toast('一覧を読み込めませんでした（' + (e.status || e.message) + '）', 3500); }
+  listTimer = setTimeout(refresh, 8000);
+}
+setInterval(() => panels.forEach(P => { if (P.conn && P.conn.open) try { P.conn.send({ t: 'ping' }); } catch (_) {} }), 3000);
+setInterval(() => { if (user && (!peer || peer.destroyed)) { ensurePeer(); } layout(); }, 5000);
+
+/* ---------- ログイン ---------- */
+(async () => {
+  firebase.initializeApp(FB);
+  const auth = firebase.auth();
+  if (EMU) {
+    auth.useEmulator('http://127.0.0.1:9099', { disableWarnings: true });
+    window.__calTestLogin = (sub, email, name) =>        // テスト専用：エミュレーターで Google ログインした扱いにする
+      auth.signInWithCredential(firebase.auth.GoogleAuthProvider.credential(JSON.stringify({ sub, email, name, email_verified: true })));
+  }
+  $('#loginBtn').disabled = false;
+  $('#loginBtn').addEventListener('click', async () => {
+    try { await auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()); }
+    catch (e) { $('#loginMsg').textContent = 'ログインできませんでした'; }
+  });
+  const out = () => auth.signOut();
+  $('#outBtn').addEventListener('click', out); $('#deniedOut').addEventListener('click', out);
+  auth.onAuthStateChanged(async u => {
+    user = u || null;
+    panels.forEach(P => { try { P.conn && P.conn.close(); } catch (_) {} P.el.remove(); }); panels.clear();
+    try { peer && peer.destroy(); } catch (_) {} peer = null;
+    clearTimeout(listTimer);
+    if (!u) { show('vLogin'); return; }
+    try {
+      const token = await u.getIdToken();
+      const me = await fs('GET', '/documents/admins/' + u.uid, token);
+      if (!me) { $('#deniedUid').textContent = u.uid; show('vDenied'); return; }
+      show('vMain'); refresh();
+    } catch (e) { $('#deniedUid').textContent = u.uid; show('vDenied'); }
+  });
+})();
+})();
+</script>
+</body>
+</html>
