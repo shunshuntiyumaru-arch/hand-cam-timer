@@ -1,7 +1,7 @@
 # hand-cam-timer — 引き継ぎメモ（Claude Code 用）
 
 ## このプロジェクトについて
-LINEのビデオ通話で、勉強をライブ配信するためのWebページです。
+LINEのビデオ通話で、勉強をライブ配信するためのWebページです。ページの名前は「勉強生配信」（2026-12-21 に「手元カメラ＋タイマー」から変更。タブ・ホーム画面・manifest の名前。URL はリポジトリ名のまま）。
 iPhoneのSafariでこのページを開き、LINEの「画面シェア」で流します。配信は「決めた問題数を解き終わるまで」続ける形です。
 
 - 公開URL：https://shunshuntiyumaru-arch.github.io/hand-cam-timer/
