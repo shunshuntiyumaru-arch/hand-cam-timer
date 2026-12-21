@@ -721,12 +721,7 @@ p[data-guide],li[data-guide]{position:relative;padding-right:30px}
 
       <h3 class="calh">応援（PayPay）</h3>
       <div class="sctotal"><span id="scTotal"></span><button type="button" class="linkbtn hidden" id="scClear">記録を消す</button></div>
-      <p class="note">PayPay のリンクは、運営用の別の画面にだけ送られます（この画面には出ません）。</p>
-      <details class="postbox"><summary>応援が届いたときのスマホ通知（ntfy）</summary>
-        <p class="note">スマホに無料アプリ「ntfy」を入れ、下の名前を購読すると、応援が届くたびに通知が来ます（金額と名前だけ。リンクは入りません）。タップすると管理サイトが開きます。名前を知っている人は誰でも購読できるので、人に教えないでください。</p>
-        <label class="field">通知の名前（ntfy のトピック）<input type="text" id="pushTopic" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-        <div class="row"><button type="button" id="pushGen">ランダムな名前を作る</button><button type="button" id="pushSave">保存</button><button type="button" id="pushTest">テスト送信</button></div>
-      </details>
+      <p class="note">PayPay のリンクと、応援が届いたときのスマホ通知の設定は、運営用の別の画面でします（この画面には出ません）。</p>
       <div class="coinline" id="coinList"></div>
       <div id="scList"></div>
 
@@ -2599,16 +2594,6 @@ function scCoinTag(row, x) {
   if (!t) { t = document.createElement('span'); t.className = 'coin'; row.querySelector('.acts').appendChild(t); }
   t.textContent = x.coined ? `🪙 ${x.amount.toLocaleString('ja-JP')} 渡し済み` : '受け取るとコインを渡します';
 }
-{
-  $('#pushTopic').value = pushCfg().topic || '';
-  const save = () => writeJSON('hct-push-v1', { topic: $('#pushTopic').value.trim() });
-  $('#pushGen').addEventListener('click', () => { const a = new Uint8Array(24); crypto.getRandomValues(a); $('#pushTopic').value = 'hct-' + [...a].map(x => (x % 36).toString(36)).join(''); save(); });
-  $('#pushSave').addEventListener('click', () => { save(); toast('保存しました', 1500); });
-  $('#pushTest').addEventListener('click', async () => {
-    save(); const ok = await supportMail({ amount: 100, name: 'テスト', text: 'テスト通知です' });
-    toast(ok ? 'テスト通知を送りました' : '送れませんでした（名前は英数字・-・_ で16文字以上）', 3500);
-  });
-}
 $('#scClear').addEventListener('click', () => { if (confirm('応援の記録をすべて消しますか？（受け取っていないリンクも消えます）')) { writeJSON(SCKEY, []); scListUI(); } });
 
 /* ---- 視聴者：コメントと応援を送る ---- */
@@ -3056,6 +3041,10 @@ function admOnMsg(a, msg) {
       B[vid] = { name: snap ? snap.name : '' }; writeJSON(BANKEY, B);
       live.viewers.forEach(v => { if (v.vid === vid) { try { v.conn.send({ t: 'kicked' }); } catch (_) {} setTimeout(() => { try { v.conn.close(); } catch (_) {} }, 800); } });
     } else { delete B[vid]; writeJSON(BANKEY, B); }
+  } else if (msg.t === 'pushcfg') {                         // スマホ通知の名前は管理サイトで決め、つながったときに届く
+    const tp = String(msg.topic || '');
+    if (tp && !/^[A-Za-z0-9_-]{16,64}$/.test(tp)) return;
+    writeJSON('hct-push-v1', { topic: tp }); return;
   } else if (msg.t === 'scgot' && typeof msg.id === 'string') {
     scMark(msg.id, msg.on !== false); scListUI();
   } else if (msg.t === 'giftcost') {
