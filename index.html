@@ -200,6 +200,8 @@ body.edit #chat{display:none}
 .scitem .chk{margin:0;font-size:13px}
 .scitem.got{opacity:.5}
 /* 配信者のコメント（視聴者のものと見分けがつくように色と「配信者」の印をつける） */
+.chatmsg.sys{background:none;padding:2px 10px;font-size:12px;color:rgba(255,255,255,.62);text-shadow:0 1px 2px rgba(0,0,0,.8)}
+.chatmsg.sys.in{color:rgba(150,235,185,.85)}
 .chatmsg.host{background:rgba(10,60,120,.5);border:1.5px solid #4cc2ff;box-shadow:0 0 12px rgba(76,194,255,.35)}
 .chatmsg.host .n{display:inline-block;background:#4cc2ff;color:#001018;font-size:11px;font-weight:900;padding:1px 8px;border-radius:999px;margin-right:8px;vertical-align:1px}
 #hostChatBtn{position:fixed;right:calc(14px + env(safe-area-inset-right));bottom:calc(138px + env(safe-area-inset-bottom));z-index:50;
@@ -1665,6 +1667,24 @@ function liveDirty() {                                 // 設定が変わった�
   if (!live.peer || !live.viewers.size || liveSendTimer) return;
   liveSendTimer = setTimeout(() => { liveSendTimer = 0; liveBroadcast(liveSnapshot()); }, 150);
 }
+/* 視聴者の入退室を、コメント欄に小さく流す。つなぎ直しで出入りしただけなら（6秒以内に同じ人が戻れば）何も出さない */
+const sysLeave = new Map();
+function sysLine(k, v, except) {
+  const m = { t: 'sys', k, name: v.name || '視聴者' };
+  chatShow(m);
+  live.viewers.forEach(o => { if (o !== v && o !== except && o.ok && o.conn.open) try { o.conn.send(m); } catch (_) {} });
+}
+function sysJoin(v) {
+  const key = v.vid || v.conn.peer;
+  if (sysLeave.has(key)) { clearTimeout(sysLeave.get(key)); sysLeave.delete(key); return; }
+  sysLine('in', v);
+}
+function sysOut(v) {
+  const key = v.vid || v.conn.peer;
+  if (sysLeave.has(key)) return;
+  const name = v.name;
+  sysLeave.set(key, setTimeout(() => { sysLeave.delete(key); if (live.state === 'off') return; sysLine('out', { name, conn: v.conn }); }, 6000));
+}
 function liveBroadcast(msg) {
   live.viewers.forEach(v => { if (v.conn.open) try { v.conn.send(msg); } catch (_) {} });
 }
@@ -1868,12 +1888,14 @@ function liveAccept(conn) {
     v.call = live.peer.call(conn.peer, liveOutStream());
     if (v.call) v.call.on('close', () => drop());
     liveUI(live.state);
+    sysJoin(v);
     toast(`視聴者が入りました（${live.viewers.size}人）`, 1800);
   });
   const drop = () => {
     clearTimeout(v.wait);
     if (live.viewers.get(conn.peer) !== v) return;
     live.viewers.delete(conn.peer);
+    if (v.ok) sysOut(v);
     try { v.call && v.call.close(); } catch (_) {}
     try { conn.close(); } catch (_) {}
     if (live.state !== 'off') liveUI(live.state);
@@ -2120,7 +2142,7 @@ function viewerData(msg) {
   if (msg.t === 'chatng') { toast('いまはコメントできません', 2500); return; }
   if (msg.t === 'giftcost') { giftCostApply(msg.map); return; }
   if (msg.t === 'welcome') { likeSent = likeAck = likeFloor = 0; likeMul = 1; VW.ok = true; notesWelcomeAt = Date.now(); const P = readJSON(PKEY) || {}; P[WATCH] = VW.pass; writeJSON(PKEY, P); viewerChatUI(true); return; }
-  if (msg.t === 'chat' || msg.t === 'sc') { chatShow(msg); return; }
+  if (msg.t === 'chat' || msg.t === 'sc' || msg.t === 'sys') { chatShow(msg); return; }
   if (msg.t === 'chatlog') { (Array.isArray(msg.list) ? msg.list : []).forEach(m => m && (m.t === 'chat' || m.t === 'sc') && chatShow(m, true)); return; }
   if (/^note/.test(msg.t)) { viewerNote(msg); return; }
   if (msg.t === 'coins') { viewerCoins(msg); return; }
@@ -2398,20 +2420,24 @@ function chatShow(m, quiet) {
   if (m.id) { if (chatSeen.has(m.id)) return; chatSeen.add(m.id); }
   const stick = box.scrollHeight - box.scrollTop - box.clientHeight < 40;   // いちばん下を見ていたら、新しいものに合わせて下げる
   const el = document.createElement('div');
-  el.className = 'chatmsg' + (m.t === 'sc' ? ' sc' : '') + (m.host && m.t === 'chat' ? ' host' : '');
-  if (m.t === 'sc') {
+  el.className = 'chatmsg' + (m.t === 'sc' ? ' sc' : '') + (m.host && m.t === 'chat' ? ' host' : '') + (m.t === 'sys' ? ' sys' + (m.k === 'in' ? ' in' : '') : '');
+  if (m.t === 'sys') { el.textContent = (m.k === 'in' ? '➡️ ' : '⬅️ ') + clip(m.name, 20) + ' が' + (m.k === 'in' ? '入室' : '退室') + 'しました'; }
+  else if (m.t === 'sc') {
     scColors(el, m.amount);
     el.innerHTML = '<div class="h"><span class="n"></span><span class="a"></span></div><div class="b"></div>';
     el.querySelector('.a').textContent = yen(m.amount);
   } else el.innerHTML = '<span class="n"></span><span class="b"></span>';
-  el.querySelector('.n').textContent = m.name;
-  el.querySelector('.b').textContent = m.text;
-  if (!m.text && m.t === 'sc') el.querySelector('.b').remove();
+  if (m.t !== 'sys') {
+    el.querySelector('.n').textContent = m.name;
+    el.querySelector('.b').textContent = m.text;
+    if (!m.text && m.t === 'sc') el.querySelector('.b').remove();
+  }
   if (quiet) el.style.animation = 'none';
   box.appendChild(el);
-  while (box.children.length > CHAT_KEEP) box.firstChild.remove();       // 消さずに残す（古いものから CHAT_KEEP 件まで）
+  if (m.t === 'sys') { const sy = box.querySelectorAll('.chatmsg.sys'); if (sy.length > 20) sy[0].remove(); }   // 入退室の記録は20件まで（コメントを押し出さない）
+  else while (box.querySelectorAll('.chatmsg:not(.sys)').length > CHAT_KEEP) box.querySelector('.chatmsg:not(.sys)').remove();       // 消さずに残す（古いものから CHAT_KEEP 件まで）
   if (stick || quiet) box.scrollTop = box.scrollHeight;
-  if (document.body.classList.contains('chathide') && !quiet) { chatUnread++; $('#chatHideN').textContent = chatUnread > 99 ? '99+' : chatUnread; }
+  if (document.body.classList.contains('chathide') && !quiet && m.t !== 'sys') { chatUnread++; $('#chatHideN').textContent = chatUnread > 99 ? '99+' : chatUnread; }
   if (m.t === 'sc' && !quiet) scBig(m);
 }
 /* 応援を画面の真ん中に大きく出す。金額が大きいほど長く出す */

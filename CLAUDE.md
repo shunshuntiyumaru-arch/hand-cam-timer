@@ -15,7 +15,7 @@ iPhoneのSafariでこのページを開き、LINEの「画面シェア」で流�
 - main への反映（公開）はユーザーの許可を待たなくてよい（2026-12-21 にユーザーが許可）。テストが全部通ったら作業ブランチと main に push し、反映したことをあとで伝える
 - 変更したら `dev/tests` のテストを実行してから push する
   - 起動：リポジトリ直下で `python3 -m http.server 8765`
-  - 実行：`python3 dev/tests/test_page.py` / `test_eta.py` / `test_tap.py` / `test_guides.py` / `test_zoom.py` / `test_text.py` / `test_live.py` / `test_chat.py` / `test_audio.py` / `test_viewer_msg.py` / `test_dup.py` / `test_reconnect.py` / `test_remember.py` / `test_notes.py` / `test_gift.py` / `test_pip.py` / `test_orient.py` / `test_watchers.py` / `test_keyboard.py` / `test_likes.py` / `test_post.py` / `test_admin.py` / `test_calendar.py`（Playwright と Chrome の仮カメラを使う）
+  - 実行：`python3 dev/tests/test_page.py` / `test_eta.py` / `test_tap.py` / `test_guides.py` / `test_zoom.py` / `test_text.py` / `test_live.py` / `test_chat.py` / `test_audio.py` / `test_viewer_msg.py` / `test_dup.py` / `test_reconnect.py` / `test_remember.py` / `test_notes.py` / `test_gift.py` / `test_pip.py` / `test_orient.py` / `test_watchers.py` / `test_keyboard.py` / `test_likes.py` / `test_post.py` / `test_admin.py` / `test_calendar.py` / `test_syslog.py`（Playwright と Chrome の仮カメラを使う）
 
 ## 実装済みの機能
 - カメラ：外カメラ／内カメラ・レンズの切り替え、反転、ズーム、表示の合わせ方。LINEから戻ったときにカメラが止まっていたら自動で再起動
@@ -119,6 +119,8 @@ iPhoneのSafariでこのページを開き、LINEの「画面シェア」で流�
   - 配信者の端末の中：視聴者の記録は localStorage（`hct-likemul-v1` ハート数 / `hct-mute-v1` / `hct-ban-v1` / `hct-known-v1` 見かけた名前 / `hct-giftcost-v1` 値段）。ハートの数は視聴者が叩いた回数に、配信者側で1タップの数をかけて数える（視聴者の画面にも `likes` の `mul` で同じ数を出す）。ギフトの値段は `giftcost` で視聴者に配る。視聴者はスマホ（ブラウザ）ごとの番号（`hct-vid-v1`）で見分けるので、ブラウザを変えたり記録を消したりすると別人になり、外した人も戻れる。外す・禁止は配信ごと（ある配信で外しても、ほかの配信では入れる）
   - ルール（`dev/firebase/firestore.rules`）を更新した。Firebase コンソールの「Firestore」→「ルール」に貼って公開する必要がある（貼らないと配信の登録が断られ、管理サイトに配信が出ない。配信そのものには影響しない）
   - `test_admin.py` で確認（エミュレーターで、配信2つ＋視聴者2人＋管理サイト。登録のルール・管理者でない人は読めない/入れない・配信ごとに分かれて操作できる）。実機・本番の Firestore は未確認
+- 2026-12-21：視聴者の入退室をコメント欄に小さく流す。「➡️ ◯◯ が入室しました」「⬅️ ◯◯ が退室しました」（名前がなければ「視聴者」）。配信者が作って（`t:'sys'`）、配信者の画面と、本人以外の視聴者に送る。退室は6秒ためてから出し、同じ人（スマホごとの番号）が6秒以内に戻ったら何も出さない（つなぎ直しの雑音を防ぐ）。入退室の行は20件まで、コメントの60件を押し出さない。お知らせ・未読数・端末への保存・あとから入った人への送信の対象外。管理用・投稿用の端末は出さない。`test_syslog.py` で確認、実機は未確認
+- 2026-12-21：管理サイトで終わった配信が何件も並ぶ問題の改善。配信中のものだけを上に出し、終わった・つながらないものは「終わった・つながらない配信 ◯件」の折りたたみの中に入れた。中の「終わった配信を一覧から片付ける」で Firestore の記録も消せる（配信中のものは消さない）。`test_admin.py` で既存の動作は確認、折りたたみと片付けボタンは実機未確認
 ## まだ確認できていないこと（実機テストが必要）
 - iPhoneのSafariでカメラを使いながら、LINEの画面シェアをする組み合わせ。LINEが裏に回ったときにSafariがカメラを使えるか、通話の音声に影響しないか
 - 実機でのタップ修正の効き具合

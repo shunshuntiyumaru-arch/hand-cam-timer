@@ -29,6 +29,8 @@ h1{font-size:18px;margin:0}
 .uid{font-family:ui-monospace,Menlo,monospace;background:#171a24;border-radius:8px;padding:8px 12px;user-select:all;word-break:break-all}
 /* 配信ごとの枠 */
 .live{background:#12151e;border:1px solid rgba(255,255,255,.1);border-radius:16px;margin:14px 0;overflow:hidden}
+#oldBox{margin-top:14px}#oldBox>summary{cursor:pointer;color:#9aa4b2;font-size:14px;padding:10px 4px}
+.oldbar{padding:4px 0 10px}#olds{opacity:.75}
 .live>summary{list-style:none;display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:14px;font-size:16px;font-weight:800;cursor:pointer}
 .live>summary::-webkit-details-marker{display:none}
 .live .st{font-size:12px;font-weight:700;padding:3px 10px;border-radius:999px;background:#2a2f3d;color:#bbc}
@@ -74,6 +76,7 @@ h1{font-size:18px;margin:0}
     <div class="top"><h1>🛠 配信の管理</h1><span class="note" id="mainSub"></span><span class="sp"></span><button type="button" id="outBtn">ログアウト</button></div>
     <div id="lives"></div>
     <div class="none" id="noLives">いま配信している人はいません</div>
+    <details id="oldBox" class="hidden"><summary id="oldSum"></summary><div class="oldbar"><button type="button" id="oldClear">終わった配信を一覧から片付ける</button></div><div id="olds"></div></details>
   </div>
 </div>
 <div id="toast"></div>
@@ -246,10 +249,12 @@ function makePanel(info) {
 }
 function layout() {
   const box = $('#lives'), list = [...panels.values()].sort((a, b) => (b.ok - a.ok) || (b.info.at - a.info.at));
-  const key = list.map(P => P.info.liveId).join(',');
-  if (key !== layout.key) { layout.key = key; list.forEach(P => box.appendChild(P.el)); }   // 並びが変わったときだけ動かす（入力中の欄から外れないように）
-  $('#noLives').classList.toggle('hidden', !!list.length);
-  const on = list.filter(P => P.ok).length;
+  const key = list.map(P => P.info.liveId + (P.ok ? '+' : '-')).join(',');
+  if (key !== layout.key) { layout.key = key; list.forEach(P => (P.ok ? box : $('#olds')).appendChild(P.el)); }   // 並びが変わったときだけ動かす（入力中の欄から外れないように）。終わった配信は折りたたみの中へ
+  const on = list.filter(P => P.ok).length, off = list.length - on;
+  $('#noLives').classList.toggle('hidden', !!on);
+  $('#oldBox').classList.toggle('hidden', !off);
+  $('#oldSum').textContent = `終わった・つながらない配信 ${off}件（タップで開く）`;
   $('#mainSub').textContent = list.length ? `配信中 ${on}件` + (list.length > on ? ` ／ 終わった・つながらない ${list.length - on}件` : '') : '';
 }
 function ensurePeer() {
@@ -284,6 +289,21 @@ async function refresh() {
   } catch (e) { toast('一覧を読み込めませんでした（' + (e.status || e.message) + '）', 3500); }
   listTimer = setTimeout(refresh, 8000);
 }
+$('#oldClear').addEventListener('click', async () => {
+  if (!user || !confirm('終わった配信の記録を一覧から片付けます。配信中のものは消えません。')) return;
+  try {
+    const token = await user.getIdToken();
+    const rows = await fs('POST', '/documents:runQuery', token, { structuredQuery: { from: [{ collectionId: 'lives' }], limit: 300 } });
+    const keep = new Set([...panels.values()].filter(P => P.ok).map(P => P.info.liveId));
+    for (const r of rows || []) {
+      if (!r.document) continue;
+      const d = fsDec({ mapValue: { fields: r.document.fields || {} } });
+      if (!keep.has(d.liveId)) await fs('DELETE', '/documents/lives/' + r.document.name.split('/').pop(), token).catch(() => {});
+    }
+    panels.forEach((P, id) => { if (!P.ok) { try { P.conn && P.conn.close(); } catch (_) {} P.el.remove(); panels.delete(id); } });
+    layout();
+  } catch (e) { toast('片付けられませんでした', 3000); }
+});
 setInterval(() => panels.forEach(P => { if (P.conn && P.conn.open) try { P.conn.send({ t: 'ping' }); } catch (_) {} }), 3000);
 setInterval(() => { if (user && (!peer || peer.destroyed)) { ensurePeer(); } layout(); }, 5000);
 
