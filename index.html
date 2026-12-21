@@ -69,8 +69,10 @@ body:not(.edit) .textov.empty{display:none}
   width:48px;height:48px;border-radius:50%;border:none;background:rgba(0,0,0,.5);color:#fff;opacity:.55;z-index:50;
   display:flex;align-items:center;justify-content:center;padding:0;touch-action:manipulation}
 body.edit #gear, body.hidegear:not(.edit) #gear{display:none}
-#soundBtn{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:70;
-  font:inherit;font-size:16px;font-weight:700;padding:12px 22px;border:none;border-radius:999px;background:rgba(0,0,0,.75);color:#fff}
+#soundBtn{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:70;
+  font:inherit;font-size:18px;font-weight:900;padding:16px 28px;border:2px solid #fff;border-radius:999px;background:rgba(255,45,85,.92);color:#fff;
+  box-shadow:0 8px 30px rgba(0,0,0,.45);animation:soundpulse 1.4s ease-in-out infinite}
+@keyframes soundpulse{50%{transform:translate(-50%,-50%) scale(1.06)}}
 #liveBadge{position:fixed;left:calc(12px + env(safe-area-inset-left));top:calc(12px + env(safe-area-inset-top));z-index:55;
   display:none;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:rgba(0,0,0,.55);
   font-size:12px;font-weight:700;letter-spacing:.08em;pointer-events:none}
@@ -394,7 +396,7 @@ p[data-guide],li[data-guide]{position:relative;padding-right:30px}
   <div id="texts"></div>
   <div id="timer" class="overlay"><span id="timerLabel"></span><span id="timerText">25:00</span></div>
   <div id="counter" class="overlay"><span id="counterText">第1問 / 全20問</span><span id="counterSub"></span></div>
-  <button id="soundBtn" class="hidden" type="button">タップで音を出す</button>
+  <button id="soundBtn" class="hidden" type="button">🔇 タップで音を出す</button>
   <div id="liveBadge"><span class="dot"></span>LIVE <span id="liveBadgeN">0</span></div>
   <div id="chat" aria-live="polite"></div>
   <div id="scBig" class="hidden"><div class="h"><span class="n"></span><span class="a"></span></div><div class="b"></div></div>
@@ -1808,7 +1810,14 @@ function startViewer() {
     viewerAsk('勉強配信'); $('#watchPass').focus();
   });
   $('#watchPass').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) go(); });
-  $('#soundBtn').addEventListener('click', () => { video.muted = false; video.play().catch(() => {}); $('#soundBtn').classList.add('hidden'); });
+  const unmute = () => {                               // iPhone は、画面に触れるまで音を出させてくれない。どこを触っても音が出るようにする
+    const rs = video.srcObject;
+    if (!rs || !rs.getAudioTracks().length || (!video.muted && !video.paused)) return;
+    video.muted = false;
+    video.play().then(() => { if (!video.muted) $('#soundBtn').classList.add('hidden'); }).catch(() => {});
+  };
+  $('#soundBtn').addEventListener('click', unmute);
+  ['touchend', 'click', 'keydown'].forEach(ev => document.addEventListener(ev, unmute, true));
   // 前に合ったパスワードを覚えていれば、入力を求めずにそのままつなぐ（変わっていたら「パスワードが違います」で入力欄に戻る）
   if (normPass($('#watchPass').value)) go();
 }

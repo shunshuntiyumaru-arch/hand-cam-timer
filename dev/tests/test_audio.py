@@ -28,7 +28,7 @@ LATE_AUDIO = """(() => {
 # 指で押した直後でなければ、音ありの再生を断る（iPhone の Safari と同じ決まり）
 BLOCK_AUTOPLAY = """(() => {
   let gest = 0;
-  addEventListener('click', e => { if (e.target.id === 'soundBtn') gest = Date.now(); }, true);   // 「視聴を始める」から映像が届くまでは間があくので、音を出すボタンだけを指の操作とみなす
+  addEventListener('click', e => { if (e.target.id !== 'camStartBtn') gest = Date.now(); }, true);   // 「視聴を始める」から映像が届くまでは間があくので、それ以外の操作だけを指の操作とみなす
   const play = HTMLMediaElement.prototype.play;
   HTMLMediaElement.prototype.play = function () {
     if (!this.muted && Date.now() - gest > 1000) { this.pause(); return Promise.reject(new DOMException('blocked', 'NotAllowedError')); }
@@ -86,10 +86,14 @@ async def main():
         check("blocked: video arrives", await wait_for(v2, "document.getElementById('video').videoWidth > 0"))
         check("blocked: sound button shown", await wait_for(v2, "!document.getElementById('soundBtn').classList.contains('hidden')", 8000))
         check("blocked: video still plays (muted)", await v2.evaluate("(() => { const v = document.getElementById('video'); return v.muted && !v.paused; })()"))
-        await v2.click("#soundBtn")
+        await v2.mouse.click(60, 250)                    # ボタン以外の場所を触っても音が出る
         ok = await wait_for(v2, "(() => { const v = document.getElementById('video'); return !v.muted && !v.paused; })()", 5000)
-        check("blocked: tap turns sound on", ok)
+        check("blocked: tap anywhere turns sound on", ok)
         check("blocked: button hides", not await v2.is_visible("#soundBtn"))
+        # ボタンを押しても音が出る（いったん音なしに戻して確かめる）
+        await v2.evaluate("document.getElementById('video').muted = true; document.getElementById('soundBtn').classList.remove('hidden')")
+        await v2.click("#soundBtn", force=True)          # ボタンは脈打つ動きがあるので、止まるのを待たずに押す
+        check("blocked: sound button turns sound on", await wait_for(v2, "(() => { const v = document.getElementById('video'); return !v.muted && !v.paused; })()", 5000))
 
         # 3. 配信中にマイクが止まる
         n0 = await host.evaluate("window.__mics.length")
