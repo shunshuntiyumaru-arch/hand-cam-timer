@@ -2428,7 +2428,25 @@ $('#chatHide').addEventListener('click', () => chatHideSet(!document.body.classL
 chatHideSet(localStorage.getItem(CHATHIDE_KEY) === '1');
 /* 配信者：あとから入った視聴者にも、これまでのコメントを送る */
 const chatLog = [];
-function chatLogPush(m) { chatLog.push(m); while (chatLog.length > CHAT_KEEP) chatLog.shift(); }
+/* 配信者がページを読み込み直しても、コメントが消えないように、端末に残す。同じ視聴用リンクで6時間以内なら、読み込み直したあとも左下の欄に戻し、
+   あとから入った視聴者にも届ける（iPhone は裏に回ったページを読み込み直すことがある） */
+const CHATLOGKEY = 'hct-chatlog-v1';
+let chatLogTimer = 0;
+function chatLogSave(now) {
+  clearTimeout(chatLogTimer);
+  const w = () => writeJSON(CHATLOGKEY, { id: liveId(), at: Date.now(), list: chatLog });
+  if (now) w(); else chatLogTimer = setTimeout(w, 300);
+}
+function chatLogPush(m) { chatLog.push(m); while (chatLog.length > CHAT_KEEP) chatLog.shift(); chatLogSave(); }
+function chatRestore() {
+  const L = readJSON(CHATLOGKEY);
+  if (!(L && L.id === liveId() && Date.now() - (+L.at || 0) < 6 * 3600e3 && Array.isArray(L.list))) return;
+  L.list.filter(m => m && (m.t === 'chat' || m.t === 'sc') && typeof m.name === 'string').slice(-CHAT_KEEP).forEach(m => {
+    chatLog.push({ t: m.t, id: m.id, name: clip(m.name, 20), text: clip(m.text, 100), at: +m.at || 0, host: m.host ? 1 : undefined, amount: m.amount });
+    chatShow(chatLog[chatLog.length - 1], true);
+  });
+}
+if (!WATCH) window.addEventListener('pagehide', () => { if (chatLog.length) chatLogSave(true); });
 const scQueue = [];
 function scBig(m) { scQueue.push(m); if (scQueue.length === 1) scNext(); }
 function scNext() {
@@ -3501,6 +3519,7 @@ else {
   scListUI();
   coinListUI();
   initNotes();
+  chatRestore();
   if (firstVisit) { save(); openPanel(); }
 }
 })();

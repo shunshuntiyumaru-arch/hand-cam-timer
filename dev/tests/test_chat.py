@@ -191,6 +191,18 @@ async def main():
         await host.click("#liveBtn")
         check("received mark kept after reload", await host.is_checked("#scList .scitem:nth-child(2) input")
               and await host.evaluate("document.querySelector('#scList .scitem:nth-child(2)').classList.contains('got')"))
+        # 配信者が読み込み直しても、コメントは消えない（左下の欄に戻る）。そのあと入った視聴者にも届く
+        check("host: comments kept after reload", await wait_for(host, "[...document.querySelectorAll('#chat .chatmsg')].some(m => m.textContent.includes('がんばれ')) && [...document.querySelectorAll('#chat .chatmsg')].some(m => m.textContent.includes('見えてる？')) && !!document.querySelector('#chat .chatmsg.host') && !!document.querySelector('#chat .chatmsg.sc')", 5000),
+              await host.evaluate("[...document.querySelectorAll('#chat .chatmsg')].map(m => m.textContent).join(' | ')"))
+        check("host: restored comments don't pop a big support card", await host.evaluate("document.getElementById('scBig').classList.contains('hidden')"))
+        await host.fill("#inLivePass", PASS); await host.uncheck("#chkMic"); await host.click("#liveStart")
+        await wait_for(host, "document.getElementById('liveStatus').textContent === '配信中'")
+        c4 = await b.new_context(viewport={"width": 390, "height": 844})
+        late2 = await c4.new_page(); late2.on("pageerror", lambda e: errs.append("late2: " + str(e)))
+        await late2.goto(link); await late2.wait_for_timeout(500)
+        await late2.fill("#watchPass", PASS); await late2.click("#camStartBtn")
+        await wait_for(late2, "!document.getElementById('chatBar').classList.contains('hidden')", 15000)
+        check("viewer joining after host reload still gets the earlier comments", await wait_for(late2, first, 8000))
         await host.screenshot(path=f"{SHOTS}/s3-host-list.png", full_page=True)
         await host.click("#scClear")
         check("records cleared", await host.text_content("#scTotal") == "まだありません")
