@@ -14,7 +14,7 @@ iPhoneのSafariでこのページを開き、LINEの「画面シェア」で流�
 - 確認できていないこと（特に実機のiPhoneやLINEでの動作）は、未確認だとはっきり書く
 - 変更したら `dev/tests` のテストを実行してから push する
   - 起動：リポジトリ直下で `python3 -m http.server 8765`
-  - 実行：`python3 dev/tests/test_page.py` / `test_eta.py` / `test_tap.py` / `test_guides.py` / `test_zoom.py` / `test_text.py` / `test_live.py` / `test_chat.py` / `test_audio.py` / `test_viewer_msg.py` / `test_dup.py` / `test_reconnect.py` / `test_remember.py` / `test_notes.py` / `test_gift.py` / `test_calendar.py`（Playwright と Chrome の仮カメラを使う）
+  - 実行：`python3 dev/tests/test_page.py` / `test_eta.py` / `test_tap.py` / `test_guides.py` / `test_zoom.py` / `test_text.py` / `test_live.py` / `test_chat.py` / `test_audio.py` / `test_viewer_msg.py` / `test_dup.py` / `test_reconnect.py` / `test_remember.py` / `test_notes.py` / `test_gift.py` / `test_pip.py` / `test_calendar.py`（Playwright と Chrome の仮カメラを使う）
 
 ## 実装済みの機能
 - カメラ：外カメラ／内カメラ・レンズの切り替え、反転、ズーム、表示の合わせ方。LINEから戻ったときにカメラが止まっていたら自動で再起動
@@ -82,6 +82,9 @@ iPhoneのSafariでこのページを開き、LINEの「画面シェア」で流�
   - 視聴者側：コメント欄の 🎁（残りのコイン数つき）でギフトを選ぶ。バラ10・えんぴつ30・おにぎり50・コーヒー100・やる気の炎300・花火500・ロケット1000・王冠3000。配信者が残りを確かめて引き、全員の画面に演出を出す（左に「◯◯ ギフト名を贈りました」、同じ人が続けて贈ると ×2, ×3。100未満は右下からふわふわ、100以上は真ん中に大きく、500以上は画面いっぱいに降る。花火・ロケットは専用の動き）。ギフトは10秒に12回まで
   - 配信者側：応援の一覧に「受け取るとコインを渡します／🪙 ◯ 渡し済み」、上にコインの残りの一覧
   - `test_gift.py`（配信1人＋視聴2人）で確認済み、実機は未確認
+- 2026-12-21：視聴者のピクチャ・イン・ピクチャ（小さい画面で見る）。映像が流れているときに右上に「小さい画面」ボタンが出る。押すと音も出す。対応するブラウザでは、ほかのアプリに切り替えると自動で小さい画面になる（`autoPictureInPicture`）
+  - 小さい画面に出るのは映像と声だけ。タイマー・問題数・文字・コメント・ギフトはページが描いているので出ない（裏に回るとページの処理が止まるため、映像に描き込む形にはしていない）
+  - `test_pip.py` で確認（Chrome）。iPhone の Safari で小さい画面になるか、LINE の中のブラウザで使えるかは未確認
 ## まだ確認できていないこと（実機テストが必要）
 - iPhoneのSafariでカメラを使いながら、LINEの画面シェアをする組み合わせ。LINEが裏に回ったときにSafariがカメラを使えるか、通話の音声に影響しないか
 - 実機でのタップ修正の効き具合
