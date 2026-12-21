@@ -2592,7 +2592,7 @@ async function supportMail(rec) {                        // スマホへのプ�
     // 実機で確かめられた送り方：アドレスを開くだけの GET（/publish?message=…）。fetch の POST は届かなかったので使わない。画像の読み込みとして送る（返事は読めない）
     const q = new URLSearchParams({ message: `${rec.name} さん ${yen(rec.amount)}` + (rec.text ? `\n${rec.text}` : ''), title: '💴 応援が届きました', priority: '4', tags: 'moneybag', click: new URL('admin.html', location.href).href });
     const url = 'https://ntfy.sh/' + c.topic + '/publish?' + q;
-    try { await fetch(url, { mode: 'no-cors', cache: 'no-store' }); } catch (_) { new Image().src = url; }
+    try { await fetch(url, { mode: 'no-cors', cache: 'no-store', referrerPolicy: 'no-referrer', credentials: 'omit' }); } catch (_) { { const im = new Image(); im.referrerPolicy = 'no-referrer'; im.src = url; } }
     return true;
   } catch (_) { return false; }
 }
