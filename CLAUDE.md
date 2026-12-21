@@ -14,7 +14,7 @@ iPhoneのSafariでこのページを開き、LINEの「画面シェア」で流�
 - 確認できていないこと（特に実機のiPhoneやLINEでの動作）は、未確認だとはっきり書く
 - 変更したら `dev/tests` のテストを実行してから push する
   - 起動：リポジトリ直下で `python3 -m http.server 8765`
-  - 実行：`python3 dev/tests/test_page.py` / `test_eta.py` / `test_tap.py` / `test_guides.py` / `test_zoom.py` / `test_text.py` / `test_live.py` / `test_chat.py` / `test_audio.py` / `test_viewer_msg.py` / `test_dup.py` / `test_reconnect.py` / `test_remember.py` / `test_notes.py` / `test_gift.py` / `test_pip.py` / `test_calendar.py`（Playwright と Chrome の仮カメラを使う）
+  - 実行：`python3 dev/tests/test_page.py` / `test_eta.py` / `test_tap.py` / `test_guides.py` / `test_zoom.py` / `test_text.py` / `test_live.py` / `test_chat.py` / `test_audio.py` / `test_viewer_msg.py` / `test_dup.py` / `test_reconnect.py` / `test_remember.py` / `test_notes.py` / `test_gift.py` / `test_pip.py` / `test_orient.py` / `test_watchers.py` / `test_calendar.py`（Playwright と Chrome の仮カメラを使う）
 
 ## 実装済みの機能
 - カメラ：外カメラ／内カメラ・レンズの切り替え、反転、ズーム、表示の合わせ方。LINEから戻ったときにカメラが止まっていたら自動で再起動
@@ -85,6 +85,13 @@ iPhoneのSafariでこのページを開き、LINEの「画面シェア」で流�
 - 2026-12-21：視聴者のピクチャ・イン・ピクチャ（小さい画面で見る）。映像が流れているときに右上に「小さい画面」ボタンが出る。押すと音も出す。対応するブラウザでは、ほかのアプリに切り替えると自動で小さい画面になる（`autoPictureInPicture`）
   - 小さい画面に出るのは映像と声だけ。タイマー・問題数・文字・コメント・ギフトはページが描いているので出ない（裏に回るとページの処理が止まるため、映像に描き込む形にはしていない）
   - `test_pip.py` で確認（Chrome）。iPhone の Safari で小さい画面になるか、LINE の中のブラウザで使えるかは未確認
+- 2026-12-21：コメントを消さずに残す。左下の欄に60件まで残り、視聴者は指でさかのぼれる（いちばん下を見ているときだけ新しいものに合わせて下がる）。あとから入った視聴者にも、配信者がこれまでのコメント（60件まで、応援を含む。大きな表示はしない）を送る（`chatlog`）
+  - 「コメントを非表示」ボタン：視聴者は左上（人数の下）、配信者は配信中の画面の左上（LIVE の下）。この端末だけの設定で、ほかの人の画面は変わらない（localStorage `hct-chathide-v1`）。隠している間に届いた数を赤い数字で出す
+  - コメント欄・コメント・応援のカードを透明に近づけた（応援の色は `color-mix` で半透明。古いブラウザでは不透明のまま）
+  - `test_chat.py` で確認、実機は未確認
+- 2026-12-21：縦画面か横画面かは配信者が決める。配信者は状態データに画面の大きさ（`view`）を入れ、縦横が変わったら送り直す。視聴者は同じ比率の枠（`#stage`）を画面の真ん中に置き、映像・タイマー・問題数・文字・画像をその中に描く（大きさの単位 `--u` を枠に合わせる。配信者は 1vmin）。待っている間の案内は画面いっぱい。`test_orient.py` で確認、実機は未確認
+- 2026-12-21：視聴者数と見ている人。視聴者の画面の左上に「👀 ◯人」、押すと配信者の名前と見ている人の名前（コメントの名前。まだなければ「名前なし」、自分には「（あなた）」）。配信者の配信画面にも名前を出す。名前は hello と、コメントで名前を決めたとき（`name`）に送る。`test_watchers.py` で確認、実機は未確認
+- 2026-12-21：視聴者の画面のどこを触っても音が出るようにし、「🔇 タップで音を出す」を画面の真ん中に目立つ形で出す（パスワードを覚えて自動でつながると、iPhone は触るまで音を出させないため）
 ## まだ確認できていないこと（実機テストが必要）
 - iPhoneのSafariでカメラを使いながら、LINEの画面シェアをする組み合わせ。LINEが裏に回ったときにSafariがカメラを使えるか、通話の音声に影響しないか
 - 実機でのタップ修正の効き具合

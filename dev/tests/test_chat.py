@@ -1,5 +1,5 @@
 """コメントと PayPay の応援：配信1人＋視聴2人で確かめる（待ち合わせサーバーは test_live.py と同じく手元で動かす）"""
-import asyncio, sys
+import asyncio, sys, time
 from playwright.async_api import async_playwright
 sys.path.insert(0, "dev/tests")
 from test_live import ensure_signal_server, wait_for
@@ -52,6 +52,7 @@ async def main():
         await a.fill("#chatText", "がんばれ"); await a.click("#chatSend"); await a.wait_for_timeout(300)
         check("comment needs a name", await a.is_visible("#chatName") and await a.input_value("#chatText") == "がんばれ")
         await a.fill("#chatName", "たろう"); await a.click("#chatSend")
+        t0 = time.time()
         expr = "[...document.querySelectorAll('#chat .chatmsg')].some(m => m.textContent.includes('たろう') && m.textContent.includes('がんばれ'))"
         check("comment shown to host", await wait_for(host, expr, 8000))
         check("comment shown to other viewer", await wait_for(bb, expr, 8000))
@@ -108,7 +109,7 @@ async def main():
         check("support sheet opens", await a.is_visible("#scSheet"))
         check("sheet name prefilled", await a.input_value("#scName") == "たろう")
         await a.fill("#scAmount", "500"); await a.fill("#scText", "応援してる")
-        pv = await a.evaluate("getComputedStyle(document.getElementById('scPrev')).backgroundColor")
+        pv = await a.evaluate("(() => { const el = document.getElementById('scPrev'), d = document.createElement('div'); d.style.background = getComputedStyle(el).getPropertyValue('--sc-b'); document.body.appendChild(d); const c = getComputedStyle(d).backgroundColor; d.remove(); return c; })()")
         check("preview shows color for ¥500", pv == "rgb(29, 233, 182)", pv)
         await a.fill("#scLink", "https://example.com/pay"); await a.click("#scSend"); await a.wait_for_timeout(300)
         check("non-PayPay link refused", await a.is_visible("#scSheet"))
@@ -124,6 +125,39 @@ async def main():
         check("link not sent to other viewers", "abcDEF123456" not in await bb.content())
         check("support in chat list", await bb.evaluate("!!document.querySelector('#chat .chatmsg.sc')"))
 
+        # コメントは消えずに残る（最初のコメントから20秒以上たっている）
+        await bb.wait_for_timeout(max(0, 21 - (time.time() - t0)) * 1000)
+        first = "[...document.querySelectorAll('#chat .chatmsg')].some(m => m.textContent.includes('がんばれ'))"
+        check("first comment still shown after a while", await bb.evaluate(first), int(time.time() - t0))
+        # あとから入った視聴者にも、これまでのコメントが出る
+        c3 = await b.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2, is_mobile=True, has_touch=True)
+        late = await c3.new_page(); late.on("pageerror", lambda e: errs.append("late: " + str(e)))
+        await late.goto(link); await late.wait_for_timeout(500)
+        await late.fill("#watchPass", PASS); await late.click("#camStartBtn")
+        await wait_for(late, "!document.getElementById('chatBar').classList.contains('hidden')", 15000)
+        check("late viewer sees earlier comments", await wait_for(late, first, 8000))
+        check("late viewer sees host comment with host style", await late.evaluate("!!document.querySelector('#chat .chatmsg.host')"))
+        check("late viewer: old support not shown big", await late.evaluate("document.getElementById('scBig').classList.contains('hidden')"))
+        # コメントを非表示
+        check("viewer: hide button shown", await bb.is_visible("#chatHide"))
+        await bb.click("#chatHide")
+        check("comments hidden", not await bb.is_visible("#chat"))
+        check("button says 表示", (await bb.text_content("#chatHide .t")) == "コメントを表示")
+        await a.wait_for_timeout(1600)
+        await a.fill("#chatText", "見えてる？"); await a.click("#chatSend")
+        check("unread count while hidden", await wait_for(bb, "document.getElementById('chatHideN').textContent === '1'", 8000))
+        check("other viewer unaffected", await wait_for(late, "[...document.querySelectorAll('#chat .chatmsg')].some(m => m.textContent.includes('見えてる？'))", 8000) and await late.is_visible("#chat"))
+        await bb.reload(); await bb.wait_for_timeout(500)
+        await wait_for(bb, "!document.getElementById('chatBar').classList.contains('hidden')", 15000)
+        check("hidden setting remembered", not await bb.is_visible("#chat"))
+        await bb.click("#chatHide")
+        check("comments shown again", await bb.is_visible("#chat") and await bb.text_content("#chatHideN") == "")
+        check("host: hide button on live screen", await host.is_visible("#chatHide"))
+        await host.click("#chatHide")
+        check("host: comments hidden", not await host.is_visible("#chat"))
+        await host.click("#chatHide")
+        await bb.screenshot(path=f"{SHOTS}/c4-viewer-keep.png")
+
         # 配信者の一覧：リンク付きで残る、合計、受け取り済み
         await host.evaluate("document.getElementById('gear').click()"); await host.click("#liveBtn")
         check("host list has the link", await host.get_attribute("#scList .scitem .recv", "href") == LINK)
@@ -137,7 +171,7 @@ async def main():
         big2 = "document.querySelector('#scBig .a').textContent === '¥10,000' && !document.getElementById('scBig').classList.contains('hidden')"
         check("¥10,000 shown after the first one", await wait_for(bb, big2, 20000))
         check("big style for ¥10,000", await bb.evaluate("document.getElementById('scBig').classList.contains('big')"))
-        col = await bb.evaluate("getComputedStyle(document.getElementById('scBig')).backgroundColor")
+        col = await bb.evaluate("(() => { const el = document.getElementById('scBig'), d = document.createElement('div'); d.style.background = getComputedStyle(el).getPropertyValue('--sc-b'); document.body.appendChild(d); const c = getComputedStyle(d).backgroundColor; d.remove(); return c; })()")
         check("red for ¥10,000", col == "rgb(230, 33, 23)", col)
         await bb.wait_for_timeout(900)
         await bb.screenshot(path=f"{SHOTS}/s2-viewer-big.png")

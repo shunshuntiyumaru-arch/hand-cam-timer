@@ -17,6 +17,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700;900&display=swap">
 <style>
 :root{
+  --u:1vmin;                                           /* 文字や画像の大きさの単位。視聴者は配信者の画面に合わせて変える */
   --ui-font:"Noto Sans JP","Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic UI","Meiryo",sans-serif;
   --accent:#4cc2ff;
 }
@@ -84,6 +85,7 @@ body.viewer #gear,body.viewer #panel{display:none!important}
 body.viewer .overlay{pointer-events:none}
 body.viewer:not(.synced) .overlay{visibility:hidden}
 body.viewer #camMsgText{white-space:pre-line}
+body.viewer #camMsg{position:fixed}                 /* 待っている間の案内は、枠ではなく画面いっぱいに出す */
 .phead .live{flex:none;display:inline-flex;align-items:center;gap:6px;border:1px solid rgba(255,255,255,.18);border-radius:999px;
   background:transparent;color:#fff;font:inherit;font-size:13px;font-weight:700;padding:7px 12px}
 .phead .live .dot{background:#99a}
@@ -124,21 +126,33 @@ body.viewer #camMsgText{white-space:pre-line}
 #schedList li.next .when{color:var(--accent)}
 #schedList li.none{color:#99a;font-size:14px}
 #chat{position:fixed;left:calc(10px + env(safe-area-inset-left));bottom:calc(80px + env(safe-area-inset-bottom));z-index:30;
-  width:min(72vw,360px);display:flex;flex-direction:column;gap:6px;pointer-events:none}
-body.viewer #chat{bottom:calc(70px + env(safe-area-inset-bottom))}
+  width:min(72vw,360px);display:flex;flex-direction:column;gap:6px;pointer-events:none;
+  max-height:34vh;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;padding-top:22px;
+  -webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 26px);mask-image:linear-gradient(to bottom,transparent 0,#000 26px)}
+#chat::-webkit-scrollbar{display:none}
+#chat>.chatmsg{flex:none}
+body.viewer #chat{bottom:calc(70px + env(safe-area-inset-bottom));pointer-events:auto;touch-action:pan-y}
+body.chathide #chat{display:none}
+#chatHide{position:fixed;left:calc(10px + env(safe-area-inset-left));top:calc(10px + env(safe-area-inset-top));z-index:42;display:none;
+  align-items:center;gap:6px;padding:7px 12px;border-radius:999px;border:1px solid rgba(255,255,255,.22);background:rgba(0,0,0,.55);color:#fff;
+  font:inherit;font-size:12px;font-weight:700}
+body.viewer.chaton #chatHide{display:flex}
+body.onair:not(.viewer):not(.edit) #chatHide{display:flex;top:calc(44px + env(safe-area-inset-top))}
+#chatHide .cnt{background:#ff3b5c;border-radius:999px;padding:0 6px;font-size:11px;line-height:17px}
+#chatHide .cnt:empty{display:none}
 body.edit #chat{display:none}
-.chatmsg{align-self:flex-start;max-width:100%;padding:6px 10px;border-radius:14px;background:rgba(0,0,0,.55);
+.chatmsg{align-self:flex-start;max-width:100%;padding:6px 10px;border-radius:14px;background:rgba(0,0,0,.3);text-shadow:0 1px 2px rgba(0,0,0,.6);
   font-size:14px;line-height:1.45;word-break:break-word;animation:chatin .25s ease-out;transition:opacity .6s}
 .chatmsg .n{font-weight:700;color:#bcd;margin-right:8px;font-size:13px}
 .chatmsg.out{opacity:0}
 @keyframes chatin{from{opacity:0;transform:translateY(8px)}}
-.chatmsg.sc{padding:0;overflow:hidden;background:var(--sc-b);color:var(--sc-f);min-width:60%}
-.chatmsg.sc .h,#scBig .h{display:flex;flex-direction:column;padding:8px 12px;background:var(--sc-h)}
+.chatmsg.sc{padding:0;overflow:hidden;background:var(--sc-b);background:color-mix(in srgb,var(--sc-b) 55%,transparent);color:var(--sc-f);min-width:60%;text-shadow:none}
+.chatmsg.sc .h,#scBig .h{display:flex;flex-direction:column;padding:8px 12px;background:var(--sc-h);background:color-mix(in srgb,var(--sc-h) 60%,transparent)}
 .chatmsg.sc .n{color:inherit;opacity:.85;margin:0}
 .chatmsg.sc .a{font-weight:900;font-size:15px}
 .chatmsg.sc .b{display:block;padding:8px 12px;font-size:14px}
 #scBig{position:fixed;left:50%;top:38%;z-index:45;width:min(86vw,420px);border-radius:18px;overflow:hidden;
-  background:var(--sc-b);color:var(--sc-f);pointer-events:none;transform:translate(-50%,-50%) scale(.6);opacity:0;
+  background:var(--sc-b);background:color-mix(in srgb,var(--sc-b) 72%,transparent);color:var(--sc-f);pointer-events:none;transform:translate(-50%,-50%) scale(.6);opacity:0;
   box-shadow:0 18px 60px rgba(0,0,0,.5),0 0 0 3px rgba(255,255,255,.25)}
 #scBig.in{animation:scin .55s cubic-bezier(.2,1.4,.4,1) forwards}
 #scBig.out{animation:scout .5s ease-in forwards}
@@ -155,11 +169,12 @@ body.edit #chat{display:none}
 #scBig .b:empty{display:none}
 #chatBar{position:fixed;left:0;right:0;bottom:0;z-index:40;display:flex;gap:6px;align-items:center;
   padding:8px calc(8px + env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) calc(8px + env(safe-area-inset-left));
-  background:linear-gradient(to top,rgba(0,0,0,.7),rgba(0,0,0,0))}
-#chatBar input{flex:1;min-width:0;font:inherit;font-size:16px;color:#fff;background:rgba(30,32,40,.85);border:1px solid rgba(255,255,255,.18);
+  background:linear-gradient(to top,rgba(0,0,0,.35),rgba(0,0,0,0))}
+#chatBar input{flex:1;min-width:0;font:inherit;font-size:16px;color:#fff;background:rgba(30,32,40,.28);border:1px solid rgba(255,255,255,.22);
   border-radius:999px;padding:9px 14px;-webkit-user-select:text;user-select:text}
 #chatBar #chatName{flex:0 0 26%}
-#chatBar button{flex:none;font:inherit;font-size:15px;font-weight:700;border:none;border-radius:999px;padding:10px 14px;background:rgba(255,255,255,.16);color:#fff}
+#chatBar button{flex:none;font:inherit;font-size:15px;font-weight:700;border:none;border-radius:999px;padding:10px 14px;background:rgba(255,255,255,.14);color:#fff}
+#chatBar input::placeholder{color:rgba(255,255,255,.7)}
 #chatBar #scOpen{width:42px;padding:10px 0;background:linear-gradient(135deg,#ff2d55,#ff9500);font-weight:900}
 #scSheet{position:fixed;inset:0;z-index:65;display:flex;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.45)}
 #scSheet .sheet{width:100%;max-width:480px;max-height:88dvh;overflow-y:auto;background:rgba(22,24,30,.97);border-radius:18px 18px 0 0;
@@ -185,7 +200,7 @@ body.edit #chat{display:none}
 .scitem .chk{margin:0;font-size:13px}
 .scitem.got{opacity:.5}
 /* 配信者のコメント（視聴者のものと見分けがつくように色と「配信者」の印をつける） */
-.chatmsg.host{background:rgba(10,60,120,.88);border:1.5px solid #4cc2ff;box-shadow:0 0 12px rgba(76,194,255,.35)}
+.chatmsg.host{background:rgba(10,60,120,.5);border:1.5px solid #4cc2ff;box-shadow:0 0 12px rgba(76,194,255,.35)}
 .chatmsg.host .n{display:inline-block;background:#4cc2ff;color:#001018;font-size:11px;font-weight:900;padding:1px 8px;border-radius:999px;margin-right:8px;vertical-align:1px}
 #hostChatBtn{position:fixed;right:calc(14px + env(safe-area-inset-right));bottom:calc(138px + env(safe-area-inset-bottom));z-index:50;
   width:52px;height:52px;border-radius:50%;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.25);color:#fff;
@@ -195,6 +210,18 @@ body.hostchat #hostChatBtn{background:#4cc2ff}
 body:not(.viewer) #chatBar{padding-right:calc(76px + env(safe-area-inset-right))}
 body:not(.viewer) #chatBar #scOpen,body:not(.viewer) #chatBar #giftOpen{display:none}
 body.edit:not(.viewer) #chatBar{display:none!important}
+/* ===== 視聴者数と、見ている人 ===== */
+#watchers{position:fixed;left:calc(10px + env(safe-area-inset-left));top:calc(10px + env(safe-area-inset-top));z-index:43;display:none;
+  align-items:center;gap:5px;padding:6px 12px;border-radius:999px;border:1px solid rgba(255,255,255,.22);background:rgba(0,0,0,.55);color:#fff;
+  font:inherit;font-size:12px;font-weight:700}
+body.viewer.chaton #watchers{display:flex}
+body.viewer #chatHide{top:calc(46px + env(safe-area-inset-top))}
+#watchList{position:fixed;left:calc(10px + env(safe-area-inset-left));top:calc(46px + env(safe-area-inset-top));z-index:46;min-width:170px;max-width:70vw;
+  padding:10px 12px;border-radius:14px;background:rgba(18,20,26,.94);border:1px solid rgba(255,255,255,.15);font-size:13px;line-height:1.7;box-shadow:0 8px 24px rgba(0,0,0,.4)}
+#watchList .wh{font-size:11px;color:#99a;letter-spacing:.08em;margin-bottom:2px}
+#watchList .me{color:var(--accent);font-weight:700}
+#watchList .host{color:#ffd23f}
+.livestat .who{display:block;flex-basis:100%;font-size:12px;color:#aab;margin-top:2px}
 /* ===== 視聴者：ピクチャ・イン・ピクチャ ===== */
 #pipBtn{position:fixed;right:calc(10px + env(safe-area-inset-right));top:calc(10px + env(safe-area-inset-top));z-index:42;
   display:flex;align-items:center;gap:6px;padding:7px 12px 7px 10px;border-radius:999px;border:1px solid rgba(255,255,255,.22);
@@ -429,6 +456,9 @@ p[data-guide],li[data-guide]{position:relative;padding-right:30px}
   <button type="button" id="scOpen" aria-label="PayPay で応援する">¥</button>
   <button type="button" id="giftOpen" aria-label="ギフトを贈る">🎁<span class="cn" id="coinN"></span></button>
 </div>
+<button type="button" id="watchers" aria-label="見ている人"><span>👀</span><span id="watchN">0</span>人</button>
+<div id="watchList" class="hidden"></div>
+<button type="button" id="chatHide"><span class="t">コメントを非表示</span><span class="cnt" id="chatHideN"></span></button>
 <button type="button" id="pipBtn" class="hidden" aria-label="小さい画面で見る"><svg width="18" height="14" viewBox="0 0 18 14" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="1" y="1" width="16" height="12" rx="2"/><rect x="9" y="7" width="6" height="4" rx="1" fill="currentColor" stroke="none"/></svg><span>小さい画面</span></button>
 <div id="giftBar"></div>
 <div id="giftFx"></div>
@@ -594,7 +624,7 @@ p[data-guide],li[data-guide]{position:relative;padding-right:30px}
       <p id="liveNotice" class="hidden" role="alert"></p>
       <div class="row big"><button type="button" class="primary" id="liveStart">配信を始める</button></div>
       <div id="liveOn" class="hidden">
-        <div class="livestat"><span class="dot"></span><span id="liveStatus"></span><span class="lc">視聴 <b id="liveCount">0</b>人</span></div>
+        <div class="livestat"><span class="dot"></span><span id="liveStatus"></span><span class="lc">視聴 <b id="liveCount">0</b>人</span><span class="who" id="liveWho"></span></div>
         <label class="chk" id="micMuteRow"><input type="checkbox" id="chkMicMute">マイクをミュート</label>
         <div id="micWarn" class="hidden"><span id="micWarnText"></span><button type="button" id="micRetry">マイクをつなぎ直す</button></div>
         <div class="row"><button type="button" class="danger" id="liveStop">配信を止める</button></div>
@@ -840,7 +870,7 @@ function applyLook(el, size, x, y, color, bg = true) {
   const st = S.style;
   el.style.fontFamily = st.font === 'system' ? JP_FALLBACK : `"${st.font}",${JP_FALLBACK}`;
   el.style.fontWeight = st.weight;
-  el.style.fontSize = size + 'vmin';
+  el.style.fontSize = `calc(${size} * var(--u))`;
   el.style.color = color || st.color;
   el.style.textShadow = st.outline ? outlineShadow(st.outlineColor) : 'none';
   const hasBg = bg && st.bgAlpha > 0;
@@ -855,8 +885,9 @@ function place(el, x, y) {
   const r = stage.getBoundingClientRect(), b = el.getBoundingClientRect();
   if (!r.width || !b.width) return;
   let dx = 0, dy = 0;
-  if (b.width < r.width) { if (b.left < 0) dx = -b.left; else if (b.right > r.width) dx = r.width - b.right; }
-  if (b.height < r.height) { if (b.top < 0) dy = -b.top; else if (b.bottom > r.height) dy = r.height - b.bottom; }
+  const L = b.left - r.left, R = b.right - r.left, T = b.top - r.top, B = b.bottom - r.top;   // 画面（stage）の中での位置
+  if (b.width < r.width) { if (L < 0) dx = -L; else if (R > r.width) dx = r.width - R; }
+  if (b.height < r.height) { if (T < 0) dy = -T; else if (B > r.height) dy = r.height - B; }
   if (dx) el.style.left = `calc(${x}% + ${dx}px)`;
   if (dy) el.style.top = `calc(${y}% + ${dy}px)`;
 }
@@ -866,6 +897,25 @@ function relayout() {
   S.texts.forEach(m => applyText(m));
 }
 window.addEventListener('resize', relayout);
+let viewSent = '';
+window.addEventListener('resize', () => {                // 配信者が縦横を変えたら、視聴者の画面も合わせる
+  if (WATCH) { viewerFit(); return; }
+  const k = innerWidth + 'x' + innerHeight;
+  if (k !== viewSent) { viewSent = k; setTimeout(liveDirty, 300); }
+});
+/* 視聴者：配信者の画面と同じ縦横の比率の枠に、映像・タイマー・問題数などを描く（縦か横かは配信者が決める） */
+let viewerView = null;
+function viewerFit() {
+  const st = stage.style;
+  if (!viewerView || !document.body.classList.contains('synced')) {
+    ['left', 'top', 'width', 'height', 'inset'].forEach(k => st.removeProperty(k)); st.removeProperty('--u'); return;
+  }
+  const ar = viewerView.w / viewerView.h, W = innerWidth, H = innerHeight;
+  let w = W, h = W / ar; if (h > H) { h = H; w = H * ar; }
+  st.inset = 'auto'; st.left = Math.round((W - w) / 2) + 'px'; st.top = Math.round((H - h) / 2) + 'px';
+  st.width = Math.round(w) + 'px'; st.height = Math.round(h) + 'px';
+  st.setProperty('--u', (Math.min(w, h) / 100) + 'px');
+}
 if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', relayout);
 function applyStyle() {
   loadFont(S.style.font);
@@ -1089,7 +1139,7 @@ const idbDel = id => idb('readwrite', s => s.delete(id));
 const imgEls = new Map();
 function applyImage(m) {
   const r = imgEls.get(m.id); if (!r) return;
-  r.el.style.width = m.w + 'vmin'; r.el.style.opacity = m.op / 100;
+  r.el.style.width = `calc(${m.w} * var(--u))`; r.el.style.opacity = m.op / 100;
   place(r.el, m.x, m.y);
 }
 function mountImage(m, url) {
@@ -1497,7 +1547,7 @@ function watchUrl() {
 }
 function liveSnapshot() {
   const { style, timer, counter, cam, texts, images } = S;
-  return { t: 'state', now: Date.now(), S: { style, timer, counter, cam, texts, images }, T, C };
+  return { t: 'state', now: Date.now(), S: { style, timer, counter, cam, texts, images }, T, C, view: { w: innerWidth, h: innerHeight } };
 }
 let liveSendTimer = 0;
 function liveDirty() {                                 // 設定が変わったら少しまとめてから送る
@@ -1539,6 +1589,8 @@ function liveUI(state, text) {
   $('#liveStatus').textContent = text || (state === 'on' ? '配信中' : state === 'wait' ? '準備中…' : '');
   $('#liveCount').textContent = live.viewers.size;
   $('#liveBadgeN').textContent = live.viewers.size;
+  $('#liveWho').textContent = live.viewers.size ? '見ている人：' + watcherNames().join('、') : '';
+  watchersSend();
   $('#liveUrl').value = watchUrl();
   $('#chkMicMute').checked = !!(live.mic && !live.mic.enabled);
   $('#micMuteRow').classList.toggle('hidden', !live.mic);
@@ -1673,8 +1725,10 @@ function liveAccept(conn) {
     v.ok = true;
     live.viewers.set(conn.peer, v);
     v.vid = /^[a-z0-9]{12,40}$/.test(msg.vid || '') ? msg.vid : '';
+    v.name = clip(msg.name, 20) ? viewerName(msg.name) : '';
     conn.send({ t: 'welcome' });
     if (v.vid) conn.send({ t: 'coins', n: coinGet(v.vid) });
+    if (chatLog.length) conn.send({ t: 'chatlog', list: chatLog });
     conn.send(liveSnapshot());
     liveSendImages(conn).then(() => liveSendNotes(conn, msg.have));
     v.call = live.peer.call(conn.peer, liveOutStream());
@@ -1812,9 +1866,12 @@ function startViewer() {
   $('#watchPass').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) go(); });
   const unmute = () => {                               // iPhone は、画面に触れるまで音を出させてくれない。どこを触っても音が出るようにする
     const rs = video.srcObject;
-    if (!rs || !rs.getAudioTracks().length || (!video.muted && !video.paused)) return;
+    if (!rs || !rs.getAudioTracks().length) return;
+    soundOk = true;
+    if (!video.muted && !video.paused) { $('#soundBtn').classList.add('hidden'); return; }   // もう音が出ている
     video.muted = false;
-    video.play().then(() => { if (!video.muted) $('#soundBtn').classList.add('hidden'); }).catch(() => {});
+    $('#soundBtn').classList.add('hidden');
+    video.play().catch(e => { if (e.name === 'NotAllowedError') { video.muted = true; video.play().catch(() => {}); $('#soundBtn').classList.remove('hidden'); } });
   };
   $('#soundBtn').addEventListener('click', unmute);
   ['touchend', 'click', 'keydown'].forEach(ev => document.addEventListener(ev, unmute, true));
@@ -1822,6 +1879,7 @@ function startViewer() {
   if (normPass($('#watchPass').value)) go();
 }
 /* 声が届いていれば音を出す。自動で音を出せないとき（iPhone の Safari など）は、音なしで流して「タップで音を出す」を出す */
+let soundOk = false;
 function viewerAudio() {
   const rs = video.srcObject; if (!rs) return;
   const hasAudio = rs.getAudioTracks().length > 0;
@@ -1832,6 +1890,7 @@ function viewerAudio() {
     if (!video.muted) $('#soundBtn').classList.add('hidden');
   }).catch(e => {
     if (e.name !== 'NotAllowedError') return;          // 別の読み込みで中断されただけなら、そちらで再生される
+    if (soundOk && !video.muted) return;               // そのあと画面に触れて音が出せるようになっていたら、音なしに戻さない
     video.muted = true; video.play().catch(() => {});
     $('#soundBtn').classList.remove('hidden');
   });
@@ -1905,7 +1964,7 @@ function viewerTry() {
   }, 12000);
   conn.on('open', () => {
     clearTimeout(VW.slow);
-    conn.send({ t: 'hello', pass: VW.pass, have: NOTES.map(n => n.id), vid: myVid() });
+    conn.send({ t: 'hello', pass: VW.pass, have: NOTES.map(n => n.id), vid: myVid(), name: localStorage.getItem(NKEY) || '' });
     clearInterval(VW.ping);
     VW.ping = setInterval(() => { if (conn.open) try { conn.send({ t: 'ping' }); } catch (_) {} }, 3000);
   });
@@ -1923,8 +1982,10 @@ function viewerData(msg) {
   }
   if (msg.t === 'welcome') { VW.ok = true; notesWelcomeAt = Date.now(); const P = readJSON(PKEY) || {}; P[WATCH] = VW.pass; writeJSON(PKEY, P); viewerChatUI(true); return; }
   if (msg.t === 'chat' || msg.t === 'sc') { chatShow(msg); return; }
+  if (msg.t === 'chatlog') { (Array.isArray(msg.list) ? msg.list : []).forEach(m => m && (m.t === 'chat' || m.t === 'sc') && chatShow(m, true)); return; }
   if (/^note/.test(msg.t)) { viewerNote(msg); return; }
   if (msg.t === 'coins') { viewerCoins(msg); return; }
+  if (msg.t === 'viewers') { viewerWatchers(msg); return; }
   if (msg.t === 'gift') { giftShow(msg); return; }
   if (msg.t === 'bye') { viewerWait('配信が止まりました。再開すると自動でつながります'); return; }
   if (msg.t === 'img') {
@@ -1934,6 +1995,8 @@ function viewerData(msg) {
   }
   if (msg.t !== 'state') return;
   document.body.classList.add('synced');
+  const vw = msg.view && msg.view.w > 0 && msg.view.h > 0 ? { w: +msg.view.w, h: +msg.view.h } : null;
+  if (JSON.stringify(vw) !== JSON.stringify(viewerView)) { viewerView = vw; viewerFit(); }
   const shift = Date.now() - msg.now;                  // 相手の時計とのずれを、タイマーの開始時刻で吸収する
   S = merge(DEFAULTS, msg.S);
   T = Object.assign({ running: false, startAt: 0, acc: 0 }, msg.T); if (T.running) T.startAt += shift;
@@ -2188,8 +2251,12 @@ const scTier = a => SC_TIERS.find(t => a >= t[0]);
 function scColors(el, a) { const t = scTier(a); el.style.setProperty('--sc-h', t[1]); el.style.setProperty('--sc-b', t[2]); el.style.setProperty('--sc-f', t[3]); }
 
 /* 画面に出す（配信者・視聴者共通） */
-function chatShow(m) {
+const chatSeen = new Set();
+let chatUnread = 0;
+function chatShow(m, quiet) {
   const box = $('#chat');
+  if (m.id) { if (chatSeen.has(m.id)) return; chatSeen.add(m.id); }
+  const stick = box.scrollHeight - box.scrollTop - box.clientHeight < 40;   // いちばん下を見ていたら、新しいものに合わせて下げる
   const el = document.createElement('div');
   el.className = 'chatmsg' + (m.t === 'sc' ? ' sc' : '') + (m.host && m.t === 'chat' ? ' host' : '');
   if (m.t === 'sc') {
@@ -2200,13 +2267,28 @@ function chatShow(m) {
   el.querySelector('.n').textContent = m.name;
   el.querySelector('.b').textContent = m.text;
   if (!m.text && m.t === 'sc') el.querySelector('.b').remove();
+  if (quiet) el.style.animation = 'none';
   box.appendChild(el);
-  while (box.children.length > 6) box.firstChild.remove();
-  const life = m.t === 'sc' ? 60000 : 20000;                 // しばらくしたら消える
-  setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 600); }, life);
-  if (m.t === 'sc') scBig(m);
+  while (box.children.length > CHAT_KEEP) box.firstChild.remove();       // 消さずに残す（古いものから CHAT_KEEP 件まで）
+  if (stick || quiet) box.scrollTop = box.scrollHeight;
+  if (document.body.classList.contains('chathide') && !quiet) { chatUnread++; $('#chatHideN').textContent = chatUnread > 99 ? '99+' : chatUnread; }
+  if (m.t === 'sc' && !quiet) scBig(m);
 }
 /* 応援を画面の真ん中に大きく出す。金額が大きいほど長く出す */
+const CHAT_KEEP = 60;
+/* コメントを非表示（この端末だけ。ほかの人の画面には影響しない） */
+const CHATHIDE_KEY = 'hct-chathide-v1';
+function chatHideSet(on) {
+  document.body.classList.toggle('chathide', on);
+  $('#chatHide .t').textContent = on ? 'コメントを表示' : 'コメントを非表示';
+  if (!on) { chatUnread = 0; $('#chatHideN').textContent = ''; const box = $('#chat'); box.scrollTop = box.scrollHeight; }
+  try { localStorage.setItem(CHATHIDE_KEY, on ? '1' : ''); } catch (_) {}
+}
+$('#chatHide').addEventListener('click', () => chatHideSet(!document.body.classList.contains('chathide')));
+chatHideSet(localStorage.getItem(CHATHIDE_KEY) === '1');
+/* 配信者：あとから入った視聴者にも、これまでのコメントを送る */
+const chatLog = [];
+function chatLogPush(m) { chatLog.push(m); while (chatLog.length > CHAT_KEEP) chatLog.shift(); }
 const scQueue = [];
 function scBig(m) { scQueue.push(m); if (scQueue.length === 1) scNext(); }
 function scNext() {
@@ -2233,6 +2315,7 @@ function viewerName(n) {
   return name;
 }
 function liveOnMsg(v, msg) {
+  if (msg.t === 'name') { const n = clip(msg.name, 20) ? viewerName(msg.name) : ''; if (n !== v.name) { v.name = n; liveUI(live.state); } return; }
   if (msg.t !== 'chat' && msg.t !== 'sc' && msg.t !== 'gift') return;
   const now = Date.now();
   if (msg.t === 'gift') {                                   // ギフトは連打できるように別に数える（10秒に12回まで）
@@ -2245,6 +2328,7 @@ function liveOnMsg(v, msg) {
   if (v.sent.length >= 5) return;                            // 10秒に5回まで（連打よけ）
   v.sent.push(now);
   const name = viewerName(msg.name);
+  if (clip(msg.name, 20) && v.name !== name) { v.name = name; liveUI(live.state); }
   const text = clip(msg.text, 100);
   const out = { t: msg.t, id: now.toString(36) + Math.random().toString(36).slice(2, 6), name, text, at: now };
   if (msg.t === 'chat') { if (!text) return; }
@@ -2256,7 +2340,7 @@ function liveOnMsg(v, msg) {
     L.unshift(Object.assign({}, out, { link: String(msg.link).slice(0, 300), got: false, vid: v.vid || '' }));
     writeJSON(SCKEY, L.slice(0, 200)); scListUI();
   }
-  chatShow(out);
+  chatShow(out); chatLogPush(out);
   liveBroadcast(out);
 }
 function scListUI() {
@@ -2297,10 +2381,11 @@ function scCoinTag(row, x) {
 $('#scClear').addEventListener('click', () => { if (confirm('応援の記録をすべて消しますか？（受け取っていないリンクも消えます）')) { writeJSON(SCKEY, []); scListUI(); } });
 
 /* ---- 視聴者：コメントと応援を送る ---- */
-function viewerChatUI(on) { $('#chatBar').classList.toggle('hidden', !on); if (!on) { $('#scSheet').classList.add('hidden'); $('#giftSheet').classList.add('hidden'); } }
+function viewerChatUI(on) { $('#chatBar').classList.toggle('hidden', !on); document.body.classList.toggle('chaton', on); if (!on) $('#watchList').classList.add('hidden'); if (!on) { $('#scSheet').classList.add('hidden'); $('#giftSheet').classList.add('hidden'); } }
 function chatName() {
   const n = clip($('#chatName').value, 20);
   if (!n) { $('#chatName').classList.remove('hidden'); $('#chatName').focus(); toast('先に名前を入れてください'); return ''; }
+  if (localStorage.getItem(NKEY) !== n && VW.conn && VW.conn.open) try { VW.conn.send({ t: 'name', name: n }); } catch (_) {}
   localStorage.setItem(NKEY, n); return n;
 }
 let chatLast = 0;
@@ -2559,7 +2644,7 @@ function hostChat() {
   if (!S.live.hname) { $('#chatName').classList.remove('hidden'); $('#chatName').focus(); toast('先に名前を入れてください'); return; }
   $('#chatName').classList.add('hidden');
   const out = { t: 'chat', id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: S.live.hname, text, at: Date.now(), host: 1 };
-  chatShow(out); liveBroadcast(out);
+  chatShow(out); chatLogPush(out); liveBroadcast(out);
   $('#chatText').value = '';
 }
 if (!WATCH) {
@@ -2748,6 +2833,38 @@ if (WATCH) {
   $('#pipBtn').addEventListener('click', pipToggle);
   ['enterpictureinpicture', 'leavepictureinpicture', 'webkitpresentationmodechanged', 'loadedmetadata', 'emptied'].forEach(ev => video.addEventListener(ev, pipUI));
   setInterval(pipUI, 2000);
+}
+
+/* ---------- 視聴者数と、見ている人 ----------
+   配信者は、パスワードが合った視聴者の人数と名前（コメントの名前。まだなければ「名前なし」）を全員に送る。 */
+const watcherNames = () => [...live.viewers.values()].map(v => v.name || '名前なし');
+let watchersLast = '';
+function watchersSend() {
+  if (!live.peer || live.state === 'off') { watchersLast = ''; return; }
+  const list = [...live.viewers.values()];
+  const key = JSON.stringify(list.map(v => [v.vid, v.name]));
+  if (key === watchersLast) return;
+  watchersLast = key;
+  list.forEach(v => {                                  // 自分がどれかわかるように、相手ごとに印をつけて送る
+    if (!v.conn.open) return;
+    try { v.conn.send({ t: 'viewers', n: list.length, host: S.live.hname || '', list: list.map(x => ({ name: x.name || '名前なし', me: x === v })) }); } catch (_) {}
+  });
+}
+function viewerWatchers(msg) {
+  const n = Math.max(0, Math.floor(+msg.n) || 0);
+  $('#watchN').textContent = n;
+  const box = $('#watchList'); box.textContent = '';
+  const h = document.createElement('div'); h.className = 'wh'; h.textContent = `見ている人（${n}人）`; box.appendChild(h);
+  if (msg.host) { const d = document.createElement('div'); d.className = 'host'; d.textContent = `🎙 ${clip(msg.host, 20)}（配信中）`; box.appendChild(d); }
+  (Array.isArray(msg.list) ? msg.list : []).slice(0, 10).forEach(x => {
+    const d = document.createElement('div'); d.textContent = '👤 ' + clip(x && x.name, 20) + (x && x.me ? '（あなた）' : '');
+    if (x && x.me) d.className = 'me';
+    box.appendChild(d);
+  });
+}
+if (WATCH) {
+  $('#watchers').addEventListener('click', e => { e.stopPropagation(); $('#watchList').classList.toggle('hidden'); });
+  document.addEventListener('click', e => { if (!e.target.closest('#watchList,#watchers')) $('#watchList').classList.add('hidden'); });
 }
 
 /* ---------- 起動 ---------- */
