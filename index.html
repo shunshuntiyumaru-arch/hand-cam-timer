@@ -182,6 +182,17 @@ body.edit #chat{display:none}
 .scitem .recv{font-weight:700;color:inherit;background:rgba(0,0,0,.18);padding:6px 14px;border-radius:999px;text-decoration:none}
 .scitem .chk{margin:0;font-size:13px}
 .scitem.got{opacity:.5}
+/* 配信者のコメント（視聴者のものと見分けがつくように色と「配信者」の印をつける） */
+.chatmsg.host{background:rgba(10,60,120,.88);border:1.5px solid #4cc2ff;box-shadow:0 0 12px rgba(76,194,255,.35)}
+.chatmsg.host .n{display:inline-block;background:#4cc2ff;color:#001018;font-size:11px;font-weight:900;padding:1px 8px;border-radius:999px;margin-right:8px;vertical-align:1px}
+#hostChatBtn{position:fixed;right:calc(14px + env(safe-area-inset-right));bottom:calc(138px + env(safe-area-inset-bottom));z-index:50;
+  width:52px;height:52px;border-radius:50%;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.25);color:#fff;
+  display:none;align-items:center;justify-content:center;font-size:24px;padding:0}
+body.onair:not(.viewer):not(.edit) #hostChatBtn{display:flex}
+body.hostchat #hostChatBtn{background:#4cc2ff}
+body:not(.viewer) #chatBar{padding-right:calc(76px + env(safe-area-inset-right))}
+body:not(.viewer) #chatBar #chatName,body:not(.viewer) #chatBar #scOpen{display:none}
+body.edit:not(.viewer) #chatBar{display:none!important}
 /* ===== 勉強の軌跡（ノートの画像） ===== */
 #noteBtn{position:fixed;right:calc(14px + env(safe-area-inset-right));bottom:calc(76px + env(safe-area-inset-bottom));z-index:50;
   width:52px;height:52px;border-radius:50%;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.25);
@@ -352,6 +363,7 @@ p[data-guide],li[data-guide]{position:relative;padding-right:30px}
   </div>
 </div>
 
+<button type="button" id="hostChatBtn" aria-label="配信者としてコメントする">💬</button>
 <label id="noteBtn" aria-label="ノートの写真を投稿する">✍️<input type="file" id="noteIn" accept="image/*" multiple></label>
 <button type="button" id="notesOpen" class="hidden"><span class="e">✍️</span>勉強の軌跡W<span class="bd" id="notesNew"></span></button>
 <div id="notesView" class="hidden">
@@ -1621,6 +1633,7 @@ function liveAccept(conn) {
   conn.on('error', drop);
 }
 function liveStop() {
+  if (document.body.classList.contains('hostchat')) hostChatUI(false);
   liveBroadcast({ t: 'bye' });
   const peer = live.peer; live.peer = null;
   live.viewers.forEach(v => { try { v.call && v.call.close(); } catch (_) {} try { v.conn.close(); } catch (_) {} });
@@ -2106,7 +2119,7 @@ function scColors(el, a) { const t = scTier(a); el.style.setProperty('--sc-h', t
 function chatShow(m) {
   const box = $('#chat');
   const el = document.createElement('div');
-  el.className = 'chatmsg' + (m.t === 'sc' ? ' sc' : '');
+  el.className = 'chatmsg' + (m.t === 'sc' ? ' sc' : '') + (m.host && m.t === 'chat' ? ' host' : '');
   if (m.t === 'sc') {
     scColors(el, m.amount);
     el.innerHTML = '<div class="h"><span class="n"></span><span class="a"></span></div><div class="b"></div>';
@@ -2147,7 +2160,9 @@ function liveOnMsg(v, msg) {
   v.sent = (v.sent || []).filter(t => now - t < 10000);
   if (v.sent.length >= 5) return;                            // 10秒に5回まで（連打よけ）
   v.sent.push(now);
-  const name = clip(msg.name, 20) || '視聴者', text = clip(msg.text, 100);
+  let name = clip(msg.name, 20) || '視聴者';
+  if (/^配信者$/.test(name.normalize('NFKC').replace(/\s/g, ''))) name = '配信者（視聴者）';   // 配信者になりすませないように
+  const text = clip(msg.text, 100);
   const out = { t: msg.t, id: now.toString(36) + Math.random().toString(36).slice(2, 6), name, text, at: now };
   if (msg.t === 'chat') { if (!text) return; }
   else {
@@ -2427,6 +2442,26 @@ $('#noteZoom').addEventListener('click', () => {
     if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) noteOpen(noteCur + (dx < 0 ? 1 : -1));
   });
 })();
+
+/* ---- 配信者のコメント ---- */
+function hostChatUI(on) {
+  document.body.classList.toggle('hostchat', on);
+  $('#chatBar').classList.toggle('hidden', !on);
+  if (on) $('#chatText').focus();
+}
+function hostChat() {
+  const text = clip($('#chatText').value, 100); if (!text) return;
+  if (!live.peer || live.state === 'off') { toast('配信していないので送れません'); return; }
+  const out = { t: 'chat', id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: '配信者', text, at: Date.now(), host: 1 };
+  chatShow(out); liveBroadcast(out);
+  $('#chatText').value = '';
+}
+if (!WATCH) {
+  $('#chatText').placeholder = '配信者としてコメント';
+  $('#hostChatBtn').addEventListener('click', () => hostChatUI(!document.body.classList.contains('hostchat')));
+  $('#chatSend').addEventListener('click', hostChat);
+  $('#chatText').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) hostChat(); });
+}
 
 /* ---------- 起動 ---------- */
 applyStyle(); applyVideo(); render();
