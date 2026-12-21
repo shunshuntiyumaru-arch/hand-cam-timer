@@ -210,6 +210,22 @@ body.hostchat #hostChatBtn{background:#4cc2ff}
 body:not(.viewer) #chatBar{padding-right:calc(76px + env(safe-area-inset-right))}
 body:not(.viewer) #chatBar #scOpen,body:not(.viewer) #chatBar #giftOpen{display:none}
 body.edit:not(.viewer) #chatBar{display:none!important}
+/* ===== 配信者：視聴者からコメントが来たら大きく知らせる ===== */
+#hostAlert{position:fixed;left:50%;top:calc(14px + env(safe-area-inset-top));z-index:82;width:min(92vw,520px);transform:translate(-50%,-140%);
+  display:flex;align-items:center;gap:12px;padding:14px 16px;border-radius:20px;background:linear-gradient(135deg,#ffcc00,#ff6a00);color:#1a0d00;
+  box-shadow:0 10px 40px rgba(0,0,0,.45),0 0 0 4px rgba(255,255,255,.9);pointer-events:none;transition:transform .35s cubic-bezier(.2,1.3,.4,1)}
+#hostAlert.in{transform:translate(-50%,0);animation:alertshake .5s ease-in-out .35s 2}
+#hostAlert .ic{font-size:38px;line-height:1;flex:none}
+#hostAlert .tx{display:flex;flex-direction:column;min-width:0}
+#hostAlert .nm{font-size:15px;font-weight:900;opacity:.85}
+#hostAlert .bd{font-size:22px;font-weight:900;line-height:1.35;word-break:break-word;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+#hostAlert .more{margin-left:auto;flex:none;font-size:14px;font-weight:900;background:rgba(0,0,0,.2);border-radius:999px;padding:3px 10px}
+#hostAlert .more:empty{display:none}
+@keyframes alertshake{25%{transform:translate(calc(-50% - 6px),0) rotate(-1deg)}75%{transform:translate(calc(-50% + 6px),0) rotate(1deg)}}
+#edgeGlow{position:fixed;inset:0;z-index:71;pointer-events:none;opacity:0;box-shadow:inset 0 0 0 10px #ffb300,inset 0 0 60px 20px rgba(255,140,0,.8)}
+#edgeGlow.on{animation:edgeglow 1s ease-in-out 3}
+@keyframes edgeglow{0%,100%{opacity:0}40%{opacity:1}}
+body.viewer #hostAlert,body.viewer #edgeGlow{display:none}
 /* ===== 視聴者数と、見ている人 ===== */
 #watchers{position:fixed;left:calc(10px + env(safe-area-inset-left));top:calc(10px + env(safe-area-inset-top));z-index:43;display:none;
   align-items:center;gap:5px;padding:6px 12px;border-radius:999px;border:1px solid rgba(255,255,255,.22);background:rgba(0,0,0,.55);color:#fff;
@@ -456,6 +472,8 @@ p[data-guide],li[data-guide]{position:relative;padding-right:30px}
   <button type="button" id="scOpen" aria-label="PayPay で応援する">¥</button>
   <button type="button" id="giftOpen" aria-label="ギフトを贈る">🎁<span class="cn" id="coinN"></span></button>
 </div>
+<div id="hostAlert" aria-live="assertive"><span class="ic"></span><span class="tx"><span class="nm"></span><span class="bd"></span></span><span class="more"></span></div>
+<div id="edgeGlow"></div>
 <button type="button" id="watchers" aria-label="見ている人"><span>👀</span><span id="watchN">0</span>人</button>
 <div id="watchList" class="hidden"></div>
 <button type="button" id="chatHide"><span class="t">コメントを非表示</span><span class="cnt" id="chatHideN"></span></button>
@@ -618,6 +636,8 @@ p[data-guide],li[data-guide]{position:relative;padding-right:30px}
         <input type="text" id="inLivePass" maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="例：合言葉">
       </label>
       <label class="field">コメントで使う名前<input type="text" id="inHostName" maxlength="20" autocomplete="off" placeholder="例：はると"></label>
+      <label class="chk"><input type="checkbox" id="chkNFlash">コメントが来たら大きく知らせる</label>
+      <label class="chk"><input type="checkbox" id="chkNSound">音でも知らせる<span class="gi" data-guide="nsound-mic">（声を届けているときは、配信にも少し入ります）</span></label>
       <label class="chk"><input type="checkbox" id="chkMic">声も届ける<span class="gi" data-guide="mic-use">（マイクを使う）</span></label>
       <label class="field">視聴用のリンク<input type="text" id="liveUrl" readonly aria-label="視聴用のリンク"></label>
       <div class="row"><button type="button" id="liveShare">リンクを送る</button><button type="button" id="liveCopy">コピー</button></div>
@@ -753,7 +773,7 @@ const DEFAULTS = {
              eta: true, etaFmt: 'eta', paceMode: 'auto', paceMin: 5 },
   cam: { facing: 'environment', deviceId: '', fit: 'cover', zoom: 1, flipX: false, flipY: false },
   ui: { hideGear: false, seenHint: false, hiddenGuides: [] },
-  live: { mic: true, pass: '', hname: '' },
+  live: { mic: true, pass: '', hname: '', nflash: true, nsound: true },
   images: [],
   texts: []
 };
@@ -1596,6 +1616,7 @@ function liveUI(state, text) {
   $('#micMuteRow').classList.toggle('hidden', !live.mic);
   micState();
   $('#chkMic').checked = S.live.mic; $('#chkMic').disabled = state !== 'off';
+  $('#chkNFlash').checked = S.live.nflash !== false; $('#chkNSound').checked = S.live.nsound !== false;
   if (document.activeElement !== $('#inLivePass')) $('#inLivePass').value = S.live.pass;
   if (document.activeElement !== $('#inHostName')) $('#inHostName').value = S.live.hname || '';
 }
@@ -1772,9 +1793,11 @@ $('#liveBtn').addEventListener('click', () => {
   $$('.pane').forEach(p => p.classList.toggle('active', p.id === 'p-live'));
   panel.classList.remove('min'); $('#minBtn').textContent = '▾';
 });
-$('#liveStart').addEventListener('click', liveStart);
+$('#liveStart').addEventListener('click', () => { alertCtx(); liveStart(); });   // 音で知らせるための準備は、指で押したときにしかできない
 $('#liveStop').addEventListener('click', () => { if (confirm('配信を止めますか？（視聴者の画面は「配信を待っています」になります）')) liveStop(); });
 $('#chkMic').addEventListener('change', e => { S.live.mic = e.target.checked; save(); });
+$('#chkNFlash').addEventListener('change', e => { S.live.nflash = e.target.checked; save(); });
+$('#chkNSound').addEventListener('change', e => { S.live.nsound = e.target.checked; save(); if (e.target.checked) { alertCtx(); alertChime(); } });
 $('#inLivePass').addEventListener('input', e => { S.live.pass = e.target.value; save(); });
 $('#inHostName').addEventListener('input', e => { S.live.hname = clip(e.target.value, 20); save(); });
 $('#chkMicMute').addEventListener('change', e => { if (live.mic) live.mic.enabled = !e.target.checked; });
@@ -2340,7 +2363,7 @@ function liveOnMsg(v, msg) {
     L.unshift(Object.assign({}, out, { link: String(msg.link).slice(0, 300), got: false, vid: v.vid || '' }));
     writeJSON(SCKEY, L.slice(0, 200)); scListUI();
   }
-  chatShow(out); chatLogPush(out);
+  chatShow(out); chatLogPush(out); hostAlert(out);
   liveBroadcast(out);
 }
 function scListUI() {
@@ -2399,7 +2422,7 @@ function viewerSend(m) {
 function chatSend() {
   const text = clip($('#chatText').value, 100); if (!text) return;
   const name = chatName(); if (!name) return;
-  if (viewerSend({ t: 'chat', name, text })) { $('#chatText').value = ''; $('#chatName').classList.add('hidden'); }
+  if (viewerSend({ t: 'chat', name, text })) { $('#chatText').value = ''; $('#chatName').classList.add('hidden'); kbClose(); }
 }
 function scPreview() {
   const a = Math.floor(+$('#scAmount').value) || 0, el = $('#scPrev');
@@ -2645,7 +2668,7 @@ function hostChat() {
   $('#chatName').classList.add('hidden');
   const out = { t: 'chat', id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: S.live.hname, text, at: Date.now(), host: 1 };
   chatShow(out); chatLogPush(out); liveBroadcast(out);
-  $('#chatText').value = '';
+  $('#chatText').value = ''; kbClose();
 }
 if (!WATCH) {
   $('#chatText').placeholder = '配信者としてコメント';
@@ -2700,7 +2723,7 @@ function giftRecv(v, msg, name) {
   if (bal < g.cost) { try { v.conn.send({ t: 'coins', n: bal, err: 1 }); } catch (_) {} return; }
   coinAdd(v.vid, -g.cost, name);
   const out = { t: 'gift', id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), g: g.id, name, from: v.vid.slice(0, 8), at: Date.now() };
-  giftShow(out); liveBroadcast(out);
+  giftShow(out); liveBroadcast(out); hostAlert(out);
 }
 /* ---- 視聴者：コインとギフトを選ぶ画面 ---- */
 let myCoins = 0;
@@ -2866,6 +2889,65 @@ if (WATCH) {
   $('#watchers').addEventListener('click', e => { e.stopPropagation(); $('#watchList').classList.toggle('hidden'); });
   document.addEventListener('click', e => { if (!e.target.closest('#watchList,#watchers')) $('#watchList').classList.add('hidden'); });
 }
+
+/* ---------- 配信者：視聴者からコメント・応援・ギフトが来たら、勉強中でも気づけるように大きく知らせる ---------- */
+let alertAc = null, alertT = 0, alertN = 0;
+function alertCtx() {
+  try { if (!alertAc) alertAc = new (window.AudioContext || window.webkitAudioContext)(); if (alertAc.state === 'suspended') alertAc.resume(); } catch (_) {}
+}
+function alertChime() {                                // 「ピロン」と2音鳴らす
+  if (!alertAc) return;
+  try {
+    const t0 = alertAc.currentTime;
+    [[880, 0], [1320, .13]].forEach(([f, d]) => {
+      const o = alertAc.createOscillator(), g = alertAc.createGain();
+      o.type = 'sine'; o.frequency.value = f;
+      g.gain.setValueAtTime(0, t0 + d); g.gain.linearRampToValueAtTime(.35, t0 + d + .02); g.gain.exponentialRampToValueAtTime(.001, t0 + d + .45);
+      o.connect(g).connect(alertAc.destination); o.start(t0 + d); o.stop(t0 + d + .5);
+    });
+  } catch (_) {}
+}
+function hostAlert(m) {
+  if (WATCH) return;
+  if (S.live.nsound !== false) alertChime();
+  try { navigator.vibrate && navigator.vibrate([120, 80, 120]); } catch (_) {}
+  if (S.live.nflash === false) return;
+  const el = $('#hostAlert'), g = m.t === 'gift' ? GIFTS.find(x => x.id === m.g) : null;
+  const shown = el.classList.contains('in');
+  alertN = shown ? alertN + 1 : 0;
+  el.querySelector('.ic').textContent = m.t === 'sc' ? '💰' : g ? g.e : '💬';
+  el.querySelector('.nm').textContent = m.name + (m.t === 'sc' ? ` さんから ${yen(m.amount)} の応援` : g ? ' さんからギフト' : ' さんのコメント');
+  el.querySelector('.bd').textContent = m.t === 'gift' ? `${g ? g.name : ''}を贈りました` : (m.text || (m.t === 'sc' ? '（メッセージなし）' : ''));
+  el.querySelector('.more').textContent = alertN > 0 ? `ほか${alertN}件` : '';
+  if (!shown) { el.classList.remove('in'); void el.offsetWidth; el.classList.add('in'); }
+  else { el.style.animation = 'none'; void el.offsetWidth; el.style.animation = ''; }
+  const gl = $('#edgeGlow'); gl.classList.remove('on'); void gl.offsetWidth; gl.classList.add('on');
+  clearTimeout(alertT);
+  alertT = setTimeout(() => { el.classList.remove('in'); alertN = 0; }, m.t === 'chat' ? 7000 : 9000);
+}
+if (!WATCH) document.addEventListener('touchend', alertCtx, { capture: true, passive: true });   // 画面に触れたときに音の準備をし直す
+
+/* ---------- キーボードを閉じる ----------
+   iPhone は入力欄から外れないとキーボードが閉じない。送ったあとと、入力欄の外を触ったときに外す。 */
+function kbClose() {
+  const a = document.activeElement;
+  if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA')) a.blur();
+}
+document.addEventListener('touchstart', e => {
+  const a = document.activeElement;
+  if (!a || (a.tagName !== 'INPUT' && a.tagName !== 'TEXTAREA')) return;
+  const t = e.target;
+  if (t.closest && t.closest('input,textarea,select,label,button,#chatBar,#scSheet .sheet,#giftSheet .sheet')) return;   // 入力の続き・ボタンは邪魔しない
+  if (a.closest('#panel') && t.closest && t.closest('#panel')) return;   // 設定画面の中のスクロールなどでは閉じない
+  a.blur();
+}, { capture: true, passive: true });
+// ほかのアプリに切り替える前に入力欄から外しておく（戻ったときに、勝手にキーボードが出ないように）
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') kbClose();
+  else setTimeout(kbClose, 50);
+});
+window.addEventListener('pagehide', kbClose);
+window.addEventListener('blur', kbClose);
 
 /* ---------- 起動 ---------- */
 applyStyle(); applyVideo(); render();

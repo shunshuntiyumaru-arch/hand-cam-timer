@@ -55,6 +55,12 @@ async def main():
         t0 = time.time()
         expr = "[...document.querySelectorAll('#chat .chatmsg')].some(m => m.textContent.includes('たろう') && m.textContent.includes('がんばれ'))"
         check("comment shown to host", await wait_for(host, expr, 8000))
+        # 配信者には大きく知らせる（上に出るカード＋画面のふちが光る）
+        check("host: big alert shown", await wait_for(host, "document.getElementById('hostAlert').classList.contains('in')", 3000))
+        check("host: alert has name and text", "たろう" in await host.text_content("#hostAlert") and "がんばれ" in await host.text_content("#hostAlert"))
+        check("host: edge glows", await host.evaluate("document.getElementById('edgeGlow').classList.contains('on')"))
+        await host.screenshot(path=f"{SHOTS}/s9-host-alert.png")
+        check("viewer: no alert", not await a.is_visible("#hostAlert") or not await a.evaluate("document.getElementById('hostAlert').classList.contains('in')"))
         check("comment shown to other viewer", await wait_for(bb, expr, 8000))
         check("comment shown to sender", await wait_for(a, expr, 8000))
         check("comment box cleared, name hidden", await a.input_value("#chatText") == "" and not await a.is_visible("#chatName"))

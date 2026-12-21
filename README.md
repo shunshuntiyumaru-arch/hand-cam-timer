@@ -17,6 +17,7 @@ iPhoneのSafariで開いて使います。
 - 視聴者は右上の「小さい画面」で、映像と声をピクチャ・イン・ピクチャで見られる（タイマーなどは出ない）
 - コメントは消えずに残り（60件まで）、あとから入った人にも出る。「コメントを非表示」で自分の画面だけ隠せる
 - 視聴者の画面は配信者の縦横に合わせる。左上に視聴者数、押すと見ている人の名前
+- 配信者には、視聴者のコメント・応援・ギフトを画面の上の大きなカード・ふちの光・音で知らせる
 - 勉強の軌跡：直接配信中、画面の ✍️ からノートの写真を投稿すると、視聴者は「勉強の軌跡W」でノートだけを一覧・拡大して見られる
 - 設定画面の説明文（ガイド。「LINEで配信する手順」も含む）は右端の×で1つずつ消せる。「使い方」の「証拠隠滅」でまとめて消せて、「元に戻す」で全部戻る
 
@@ -30,7 +31,7 @@ iPhoneのSafariで開いて使います。
 - 本体は `index.html` 1ファイル（HTML/CSS/JS）。GitHub Pages（main / root）で公開
 - 保存先：localStorage `hct-settings-v1`（設定。テキストボックスは `texts` に保存。消したガイドは `ui.hiddenGuides` に `data-guide` の名前で保存）, `hct-timer-v1`（タイマー状態）, `hct-counter-v1`（問題数 `n`=今何問目、`marks`=各問を解き終えた時点のタイマー経過ms、`doneAt`）／画像は IndexedDB `hand-cam-timer`
 - 終了予定：平均ペース＝最後に解き終えた時点の経過時間÷解いた問題数。残り時間＝ペース×(残り問題数−1)＋max(0, ペース−今の問題にかけた時間)
-- テスト（Playwright＋Chrome の仮カメラ）：リポジトリ直下で `python3 -m http.server 8765` を起動し、`python3 dev/tests/test_page.py` / `test_eta.py` / `test_tap.py` / `test_guides.py` / `test_zoom.py` / `test_text.py` / `test_live.py` / `test_calendar.py` / `test_chat.py` / `test_audio.py` / `test_viewer_msg.py` / `test_dup.py` / `test_reconnect.py` / `test_remember.py` / `test_notes.py` / `test_gift.py` / `test_pip.py` / `test_orient.py` / `test_watchers.py`
+- テスト（Playwright＋Chrome の仮カメラ）：リポジトリ直下で `python3 -m http.server 8765` を起動し、`python3 dev/tests/test_page.py` / `test_eta.py` / `test_tap.py` / `test_guides.py` / `test_zoom.py` / `test_text.py` / `test_live.py` / `test_calendar.py` / `test_chat.py` / `test_audio.py` / `test_viewer_msg.py` / `test_dup.py` / `test_reconnect.py` / `test_remember.py` / `test_notes.py` / `test_gift.py` / `test_pip.py` / `test_orient.py` / `test_watchers.py` / `test_keyboard.py`
   - `test_tap.py` は指のブレ・長めのタップ・端のタップ・2連続タップ・長押しを実際のタッチ操作で再現
   - `test_live.py` は手元に PeerJS の待ち合わせサーバーが要る（起動していなければ `npx --yes peer@1.0.2 --port 9000 --host 127.0.0.1` で自動起動）
   - `test_chat.py` はコメント（配信者のコメントの見分け・なりすまし防止を含む）と PayPay 応援（配信1人＋視聴2人。待ち合わせサーバーは `test_live.py` と同じ）

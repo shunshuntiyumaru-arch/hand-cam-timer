@@ -14,7 +14,7 @@ iPhoneのSafariでこのページを開き、LINEの「画面シェア」で流�
 - 確認できていないこと（特に実機のiPhoneやLINEでの動作）は、未確認だとはっきり書く
 - 変更したら `dev/tests` のテストを実行してから push する
   - 起動：リポジトリ直下で `python3 -m http.server 8765`
-  - 実行：`python3 dev/tests/test_page.py` / `test_eta.py` / `test_tap.py` / `test_guides.py` / `test_zoom.py` / `test_text.py` / `test_live.py` / `test_chat.py` / `test_audio.py` / `test_viewer_msg.py` / `test_dup.py` / `test_reconnect.py` / `test_remember.py` / `test_notes.py` / `test_gift.py` / `test_pip.py` / `test_orient.py` / `test_watchers.py` / `test_calendar.py`（Playwright と Chrome の仮カメラを使う）
+  - 実行：`python3 dev/tests/test_page.py` / `test_eta.py` / `test_tap.py` / `test_guides.py` / `test_zoom.py` / `test_text.py` / `test_live.py` / `test_chat.py` / `test_audio.py` / `test_viewer_msg.py` / `test_dup.py` / `test_reconnect.py` / `test_remember.py` / `test_notes.py` / `test_gift.py` / `test_pip.py` / `test_orient.py` / `test_watchers.py` / `test_keyboard.py` / `test_calendar.py`（Playwright と Chrome の仮カメラを使う）
 
 ## 実装済みの機能
 - カメラ：外カメラ／内カメラ・レンズの切り替え、反転、ズーム、表示の合わせ方。LINEから戻ったときにカメラが止まっていたら自動で再起動
@@ -92,6 +92,8 @@ iPhoneのSafariでこのページを開き、LINEの「画面シェア」で流�
 - 2026-12-21：縦画面か横画面かは配信者が決める。配信者は状態データに画面の大きさ（`view`）を入れ、縦横が変わったら送り直す。視聴者は同じ比率の枠（`#stage`）を画面の真ん中に置き、映像・タイマー・問題数・文字・画像をその中に描く（大きさの単位 `--u` を枠に合わせる。配信者は 1vmin）。待っている間の案内は画面いっぱい。`test_orient.py` で確認、実機は未確認
 - 2026-12-21：視聴者数と見ている人。視聴者の画面の左上に「👀 ◯人」、押すと配信者の名前と見ている人の名前（コメントの名前。まだなければ「名前なし」、自分には「（あなた）」）。配信者の配信画面にも名前を出す。名前は hello と、コメントで名前を決めたとき（`name`）に送る。`test_watchers.py` で確認、実機は未確認
 - 2026-12-21：視聴者の画面のどこを触っても音が出るようにし、「🔇 タップで音を出す」を画面の真ん中に目立つ形で出す（パスワードを覚えて自動でつながると、iPhone は触るまで音を出させないため）
+- 2026-12-21：配信者に、視聴者のコメント・応援・ギフトを大きく知らせる（勉強中でも気づけるように）。画面の上にオレンジのカードが揺れながら出て（名前と本文。続けて来たら「ほか◯件」）、画面のふちが3回光る。「ピロン」と音も鳴らす（Web Audio。配信を始めるボタンや画面に触れたときに音の準備をする）。配信画面の「コメントが来たら大きく知らせる」「音でも知らせる」で切り替え（設定 `live.nflash` / `live.nsound`）。声を届けているときは音が配信にも少し入る。iPhone でカメラ・マイクを使いながら音が鳴るか（鳴っても小さくないか）は未確認
+- 2026-12-21：キーボードが閉じない問題の対策（実機の報告あり）。コメントを送ったあと・入力欄の外を触ったとき・ほかのアプリに切り替えるときに入力欄から外す（戻ったときに勝手にキーボードが出ないように）。`test_keyboard.py` で確認、実機は未確認
 ## まだ確認できていないこと（実機テストが必要）
 - iPhoneのSafariでカメラを使いながら、LINEの画面シェアをする組み合わせ。LINEが裏に回ったときにSafariがカメラを使えるか、通話の音声に影響しないか
 - 実機でのタップ修正の効き具合
