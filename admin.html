@@ -327,8 +327,9 @@ function pushUI() {
 }
 async function pushSend(title, message) {
   try {
-    const r = await fetch('https://ntfy.sh/', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ topic: pushTopic(), title, message, priority: 4, tags: ['moneybag'], click: location.href.split('?')[0].split('#')[0] }) });
-    return r.ok ? '' : 'HTTP ' + r.status;
+    const q = new URLSearchParams({ title, priority: '4', tags: 'moneybag', click: location.href.split('?')[0].split('#')[0] });
+    await fetch('https://ntfy.sh/' + pushTopic() + '?' + q, { method: 'POST', mode: 'no-cors', body: message });   // 事前確認の要らない送り方（返事は読めない）
+    return '';
   } catch (e) { return 'ネットワーク: ' + (e && e.message || e); }
 }
 $('#pushGen').addEventListener('click', () => { const a = new Uint8Array(24); crypto.getRandomValues(a); $('#pushTopic').value = 'hct-' + [...a].map(x => (x % 36).toString(36)).join(''); });

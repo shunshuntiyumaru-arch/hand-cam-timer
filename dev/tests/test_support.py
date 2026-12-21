@@ -53,7 +53,9 @@ async def main():
         h = await ctx.new_page(); h.on("pageerror", lambda e: errs.append("host: " + str(e)))
         mails = []
         async def mail(route):
-            mails.append(json.loads(route.request.post_data)); await route.fulfill(status=200, body="OK")
+            from urllib.parse import urlparse, parse_qs, unquote
+            u = urlparse(route.request.url); qs = parse_qs(u.query)
+            mails.append({"topic": unquote(u.path.strip("/")), "title": qs.get("title", [""])[0], "message": route.request.post_data or "", "click": qs.get("click", [""])[0]}); await route.fulfill(status=200, body="OK")
         await ctx.route("https://ntfy.sh/**", mail)
         await h.goto(URL); await h.wait_for_timeout(1500)
         if not await h.evaluate("document.body.classList.contains('edit')"):
