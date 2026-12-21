@@ -45,6 +45,11 @@ service cloud.firestore {
         && request.resource.data.at is timestamp;
       allow get, list, delete: if isAdmin();
     }
+    // 中継サーバー（TURN）の設定。配信・視聴のページが読む（だれでも読める）。書けるのは管理者だけ
+    match /config/{doc} {
+      allow get: if doc == 'ice';
+      allow create, update, delete: if isAdmin() && doc == 'ice';
+    }
     match /admins/{uid} {
       allow get: if request.auth != null && request.auth.uid == uid;
     }

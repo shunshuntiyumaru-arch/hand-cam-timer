@@ -15,7 +15,7 @@ iPhoneのSafariでこのページを開き、LINEの「画面シェア」で流�
 - main への反映（公開）はユーザーの許可を待たなくてよい（2026-12-21 にユーザーが許可）。テストが全部通ったら作業ブランチと main に push し、反映したことをあとで伝える
 - 変更したら `dev/tests` のテストを実行してから push する
   - 起動：リポジトリ直下で `python3 -m http.server 8765`
-  - 実行：`python3 dev/tests/test_page.py` / `test_eta.py` / `test_tap.py` / `test_guides.py` / `test_zoom.py` / `test_text.py` / `test_live.py` / `test_chat.py` / `test_audio.py` / `test_viewer_msg.py` / `test_dup.py` / `test_reconnect.py` / `test_remember.py` / `test_notes.py` / `test_gift.py` / `test_pip.py` / `test_orient.py` / `test_watchers.py` / `test_keyboard.py` / `test_likes.py` / `test_post.py` / `test_admin.py` / `test_calendar.py` / `test_syslog.py` / `test_support.py`（Playwright と Chrome の仮カメラを使う）
+  - 実行：`python3 dev/tests/test_page.py` / `test_eta.py` / `test_tap.py` / `test_guides.py` / `test_zoom.py` / `test_text.py` / `test_live.py` / `test_chat.py` / `test_audio.py` / `test_viewer_msg.py` / `test_dup.py` / `test_reconnect.py` / `test_remember.py` / `test_notes.py` / `test_gift.py` / `test_pip.py` / `test_orient.py` / `test_watchers.py` / `test_keyboard.py` / `test_likes.py` / `test_post.py` / `test_admin.py` / `test_calendar.py` / `test_syslog.py` / `test_support.py` / `test_ice.py`（Playwright と Chrome の仮カメラを使う）
 
 ## 実装済みの機能
 - カメラ：外カメラ／内カメラ・レンズの切り替え、反転、ズーム、表示の合わせ方。LINEから戻ったときにカメラが止まっていたら自動で再起動
@@ -130,6 +130,7 @@ iPhoneのSafariでこのページを開き、LINEの「画面シェア」で流�
   - `test_support.py` で確認（ntfy は通信を差し替え）。ntfy.sh・実機は未確認
 - 2026-12-21（ntfy の設定の場所を変更）：スマホ通知の設定は管理サイトの「📲 応援が届いたときのスマホ通知（ntfy）」でする（名前を作る・保存・テスト送信・やめる）。名前は管理サイトの端末（localStorage `hct-admpush-v1`）に置き、配信者の端末とつながったとき・保存したときに `pushcfg` で全配信へ伝える（配信者の端末は `hct-push-v1` に保存して、応援が届いたときの送信に使う）。配信者の画面からは設定の欄を消した。配信を始めたあとに管理サイトを開いた場合は、つながった時点で伝わる（管理サイトを一度も開いていない配信者には通知の名前がなく、通知は出ない）。`test_support.py` で確認、ntfy.sh・実機は未確認
 - 2026-12-21：回線の相性で視聴者がつながらない問題の対策（実機の報告あり：配信者が Wi-Fi でも視聴者がつながらない）。中継サーバー（TURN）として Open Relay Project の公開の無料サーバー（`openrelay.metered.ca`、共通の名前・合言葉 `openrelayproject`。公開されているものなので、リポジトリに書いてよい）を、配信・視聴・管理サイトの接続の設定（`ICE`）に足した。待ち合わせサーバーを差し替えるテスト（`?sig=`）では使わない。映像は暗号化されたまま中継を通る。**この環境から外には出られないので、実際に中継でつながるかは未確認**（無料サーバーなので止まったり遅かったりすることがある。だめなら有料・自前の TURN に替える）
+- 2026-12-21：中継サーバー（TURN）を管理サイトで設定できるようにした（上の公開サーバーでつながらなかったため。ユーザーはモバイル回線に切り替える案を断った）。管理サイトの「🌐 中継サーバー（TURN）」に URL（カンマ区切りで複数）・ユーザー名・パスワードを入れて保存すると、Firestore の `config/ice`（JSON 文字列 `servers`）に書かれ、配信・視聴・管理サイトのページが起動時に読んで接続の設定（`ICE`）の先頭に足す（端末の localStorage `hct-ice-v1` に覚えて、次の起動ですぐ使う。保存・「標準に戻す」も同様）。だれでも読めるが書けるのは管理者だけ（ルールに `config` を追加。**Firebase コンソールのルールの貼り直しが必要**）。リポジトリには入れない。「つながるか確かめる」は中継だけで候補（relay）が作れるかを見る。無料の発行先の例：metered.ca（アカウントを作り、TURN のユーザー名・パスワードを発行する）。`test_ice.py` で保存・読み込み・権限を確認。**実際の中継でつながるか・発行先のサービスは未確認**
 ## まだ確認できていないこと（実機テストが必要）
 - iPhoneのSafariでカメラを使いながら、LINEの画面シェアをする組み合わせ。LINEが裏に回ったときにSafariがカメラを使えるか、通話の音声に影響しないか
 - 実機でのタップ修正の効き具合

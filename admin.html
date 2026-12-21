@@ -33,6 +33,7 @@ h1{font-size:18px;margin:0}
 #sups .sup .h{display:flex;gap:8px;flex-wrap:wrap;align-items:baseline;font-weight:800}#sups .sup .a{font-size:20px;color:#ffd166}#sups .sup .m{margin:6px 0;word-break:break-all}
 #sups .sup .r{display:flex;gap:8px;flex-wrap:wrap}#sups .sup a{display:inline-block;padding:8px 14px;border-radius:10px;background:#2a7de1;color:#fff;font-weight:800;text-decoration:none}
 #sups .sup.new{animation:supflash 1s 4}@keyframes supflash{50%{background:#4a3a10}}
+#iceBox{background:#1b2230;border:1px solid #2b3447;border-radius:12px;padding:4px 14px 12px;margin-bottom:12px}#iceBox>summary{cursor:pointer;font-weight:800;padding:10px 0}#iceBox .fld{display:block;margin:8px 0;font-size:13px;color:#9aa4b2}#iceBox input{display:block;width:100%;margin-top:4px;padding:10px;border-radius:8px;border:1px solid #3a455c;background:#10151f;color:#fff;font-size:15px}
 #pushBox{background:#1b2230;border:1px solid #2b3447;border-radius:12px;padding:4px 14px 12px;margin-bottom:12px}#pushBox>summary{cursor:pointer;font-weight:800;padding:10px 0}
 #pushBox .fld{display:block;margin:8px 0;font-size:13px;color:#9aa4b2}#pushBox input{display:block;width:100%;margin-top:4px;padding:10px;border-radius:8px;border:1px solid #3a455c;background:#10151f;color:#fff;font-size:15px}
 #oldBox{margin-top:14px}#oldBox>summary{cursor:pointer;color:#9aa4b2;font-size:14px;padding:10px 4px}
@@ -86,6 +87,14 @@ h1{font-size:18px;margin:0}
       <div class="oldbar"><button type="button" id="pushGen">ランダムな名前を作る</button> <button type="button" id="pushSave">保存して配信に伝える</button> <button type="button" id="pushTest">テスト送信</button> <button type="button" id="pushOff">通知をやめる</button></div>
       <div class="note" id="pushState"></div>
     </details>
+    <details id="iceBox"><summary>🌐 中継サーバー（TURN）— 回線の相性でつながらないとき</summary>
+      <p class="note">視聴者が配信につながらないときに、映像をいったん中継するサーバーです。metered.ca などの無料アカウントで発行した、サーバーのURL・ユーザー名・パスワードを入れて保存すると、配信・視聴のページが次に開かれたときから使います（このサイトのプログラムには書きません）。URL は、カンマで区切って複数入れられます（例：turn:例.metered.live:80,turn:例.metered.live:443?transport=tcp,turns:例.metered.live:443?transport=tcp）。</p>
+      <label class="fld">サーバーのURL<input type="text" id="iceUrls" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+      <label class="fld">ユーザー名<input type="text" id="iceUser" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+      <label class="fld">パスワード<input type="text" id="icePass" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+      <div class="oldbar"><button type="button" id="iceCheck">つながるか確かめる</button> <button type="button" id="iceSave">保存</button> <button type="button" id="iceOff">標準に戻す</button></div>
+      <div class="note" id="iceState"></div>
+    </details>
     <div id="sups" class="hidden"><h2>💴 応援（PayPay）<span class="note" id="supN"></span></h2><div id="supList"></div></div>
     <div id="lives"></div>
     <div class="none" id="noLives">いま配信している人はいません</div>
@@ -124,6 +133,24 @@ const ICE = [{ urls: 'stun:stun.l.google.com:19302' }].concat(SIG.host ? [] : [
   { urls: ['turn:openrelay.metered.ca:80', 'turn:openrelay.metered.ca:443', 'turn:openrelay.metered.ca:443?transport=tcp', 'turns:openrelay.metered.ca:443?transport=tcp'], username: 'openrelayproject', credential: 'openrelayproject' }
 ]);
 const PEER_OPTS = Object.assign({ config: { iceServers: ICE } }, SIG);
+const ICE_BASE = ICE.slice();
+/* 管理サイトで決めた中継サーバー（Firestore の config/ice。だれでも読めるが書けるのは管理者だけ）を、読み込んで ICE に足す。
+   前回の分は端末に覚えておき、起動してすぐ使う（読み込みは裏で更新）。リポジトリには入れない */
+function iceApply(list) {
+  const mine = (Array.isArray(list) ? list : []).filter(x => x && x.urls && /^(stun|turns?):/.test([].concat(x.urls)[0]));
+  ICE.length = 0; mine.concat(ICE_BASE).forEach(x => ICE.push(x));
+}
+try { const c = JSON.parse(localStorage.getItem('hct-ice-v1') || 'null'); if (c) iceApply(c); } catch (_) {}
+async function iceRefresh(base) {
+  try {
+    const ac = new AbortController(), t = setTimeout(() => ac.abort(), 4000);
+    const r = await fetch(base + '/config/ice', { signal: ac.signal }); clearTimeout(t);
+    if (r.status === 404) { localStorage.removeItem('hct-ice-v1'); iceApply([]); return; }
+    if (!r.ok) return;
+    const j = await r.json(), list = JSON.parse(((j.fields || {}).servers || {}).stringValue || '[]');
+    iceApply(list); localStorage.setItem('hct-ice-v1', JSON.stringify(list));
+  } catch (_) {}
+}
 const LIVE_KEEP = 12 * 3600e3;                          // 登録から12時間以内の配信だけ見る
 
 let toastT = 0;
@@ -149,6 +176,7 @@ async function fs(method, path, token, body) {
   if (!r.ok) { const e = new Error('Firestore ' + r.status); e.status = r.status; throw e; }
   return method === 'DELETE' ? true : r.json();
 }
+iceRefresh(FS_ROOT + '/documents');
 async function listLives(token) {                       // 新しい順。12時間より古い登録は消す
   const rows = await fs('POST', '/documents:runQuery', token, { structuredQuery: {
     from: [{ collectionId: 'lives' }], orderBy: [{ field: { fieldPath: 'startedAt' }, direction: 'DESCENDING' }], limit: 100 } });
@@ -317,6 +345,43 @@ $('#pushTest').addEventListener('click', async () => {
   toast(err ? '送れませんでした（' + err + '）' : 'テスト通知を送りました', 4000);
 });
 pushUI();
+/* 中継サーバー（TURN）の設定。Firestore の config/ice に JSON で置く（配信・視聴のページが読む） */
+function iceForm() {
+  const urls = $('#iceUrls').value.split(',').map(x => x.trim()).filter(Boolean), username = $('#iceUser').value.trim(), credential = $('#icePass').value.trim();
+  if (!urls.length || !urls.every(u => /^(turns?|stun):[^\s]+$/.test(u))) return { err: 'URL は turn: または turns: で始めてください' };
+  if (urls.some(u => /^turns?:/.test(u)) && (!username || !credential)) return { err: 'ユーザー名とパスワードも入れてください' };
+  return { server: Object.assign({ urls }, username ? { username, credential } : {}) };
+}
+async function iceTry(server) {                            // 中継だけで通信の候補が作れるか（＝名前・パスワードが合っているか）を確かめる
+  const pc = new RTCPeerConnection({ iceServers: [server], iceTransportPolicy: 'relay' });
+  return new Promise(res => {
+    const done = v => { try { pc.close(); } catch (_) {} res(v); };
+    const t = setTimeout(() => done(false), 9000);
+    pc.onicecandidate = e => { if (e.candidate && /typ relay/.test(e.candidate.candidate)) { clearTimeout(t); done(true); } };
+    pc.createDataChannel('x'); pc.createOffer().then(o => pc.setLocalDescription(o)).catch(() => done(false));
+  });
+}
+(async () => {
+  try { const c = JSON.parse(localStorage.getItem('hct-ice-v1') || 'null'); if (c && c[0]) { $('#iceUrls').value = [].concat(c[0].urls).join(','); $('#iceUser').value = c[0].username || ''; $('#icePass').value = c[0].credential || ''; $('#iceState').textContent = '設定ずみです。'; } } catch (_) {}
+})();
+$('#iceCheck').addEventListener('click', async () => {
+  const f = iceForm(); if (f.err) { toast(f.err, 3500); return; }
+  $('#iceState').textContent = '確かめています…（10秒ほど）';
+  const ok = await iceTry(f.server);
+  $('#iceState').textContent = ok ? '✅ 中継サーバーを使えます。' : '❌ 使えませんでした。URL・ユーザー名・パスワードを確かめてください。';
+});
+$('#iceSave').addEventListener('click', async () => {
+  const f = iceForm(); if (f.err) { toast(f.err, 3500); return; }
+  try {
+    await fs('PATCH', '/documents/config/ice', await user.getIdToken(), { fields: { servers: { stringValue: JSON.stringify([f.server]) } } });
+    localStorage.setItem('hct-ice-v1', JSON.stringify([f.server])); iceApply([f.server]);
+    $('#iceState').textContent = '保存しました。配信・視聴のページを読み込み直すと使われます。'; toast('保存しました', 2000);
+  } catch (e) { toast('保存できませんでした（' + (e.status || e.message) + '）。Firestore のルールを貼り直したか確かめてください', 5000); }
+});
+$('#iceOff').addEventListener('click', async () => {
+  try { await fs('DELETE', '/documents/config/ice', await user.getIdToken()); localStorage.removeItem('hct-ice-v1'); iceApply([]); ['#iceUrls', '#iceUser', '#icePass'].forEach(x => $(x).value = ''); $('#iceState').textContent = '標準に戻しました。'; }
+  catch (e) { toast('戻せませんでした（' + (e.status || e.message) + '）', 4000); }
+});
 let supSeen = null, supAc = null;
 function supChime() {
   try {

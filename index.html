@@ -1655,6 +1655,24 @@ const ICE = [{ urls: 'stun:stun.l.google.com:19302' }].concat(SIG.host ? [] : [
   { urls: ['turn:openrelay.metered.ca:80', 'turn:openrelay.metered.ca:443', 'turn:openrelay.metered.ca:443?transport=tcp', 'turns:openrelay.metered.ca:443?transport=tcp'], username: 'openrelayproject', credential: 'openrelayproject' }
 ]);
 const PEER_OPTS = Object.assign({ config: { iceServers: ICE } }, SIG);
+const ICE_BASE = ICE.slice();
+/* 管理サイトで決めた中継サーバー（Firestore の config/ice。だれでも読めるが書けるのは管理者だけ）を、読み込んで ICE に足す。
+   前回の分は端末に覚えておき、起動してすぐ使う（読み込みは裏で更新）。リポジトリには入れない */
+function iceApply(list) {
+  const mine = (Array.isArray(list) ? list : []).filter(x => x && x.urls && /^(stun|turns?):/.test([].concat(x.urls)[0]));
+  ICE.length = 0; mine.concat(ICE_BASE).forEach(x => ICE.push(x));
+}
+try { const c = JSON.parse(localStorage.getItem('hct-ice-v1') || 'null'); if (c) iceApply(c); } catch (_) {}
+async function iceRefresh(base) {
+  try {
+    const ac = new AbortController(), t = setTimeout(() => ac.abort(), 4000);
+    const r = await fetch(base + '/config/ice', { signal: ac.signal }); clearTimeout(t);
+    if (r.status === 404) { localStorage.removeItem('hct-ice-v1'); iceApply([]); return; }
+    if (!r.ok) return;
+    const j = await r.json(), list = JSON.parse(((j.fields || {}).servers || {}).stringValue || '[]');
+    iceApply(list); localStorage.setItem('hct-ice-v1', JSON.stringify(list));
+  } catch (_) {}
+}
 const newLiveId = () => 'hct-' + Array.from(crypto.getRandomValues(new Uint8Array(9)), b => (b % 36).toString(36)).join('');
 function liveId() {
   const L = readJSON(LKEY) || {};
@@ -2193,6 +2211,7 @@ const FB = {
 const FS_BASE = (FB_EMU ? 'http://127.0.0.1:8080' : 'https://firestore.googleapis.com') +
   `/v1/projects/${FB.projectId}/databases/(default)/documents`;
 const CAL_MAX = 60;
+if (FB_EMU || !/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) iceRefresh(FS_BASE);   // 手元のテスト（localhost）ではエミュレーターのときだけ読む
 async function sha256hex(t) {
   const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t));
   return Array.from(new Uint8Array(b), x => x.toString(16).padStart(2, '0')).join('');
