@@ -292,7 +292,10 @@ function pushUI() {
   $('#pushState').textContent = pushTopic() ? '通知は オン です。ntfy アプリで、上の名前を購読してください。' : '通知は オフ です。';
 }
 async function pushSend(title, message) {
-  try { const r = await fetch('https://ntfy.sh/', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ topic: pushTopic(), title, message, priority: 4, tags: ['moneybag'], click: location.href.split('?')[0].split('#')[0] }) }); return r.ok; } catch (_) { return false; }
+  try {
+    const r = await fetch('https://ntfy.sh/', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ topic: pushTopic(), title, message, priority: 4, tags: ['moneybag'], click: location.href.split('?')[0].split('#')[0] }) });
+    return r.ok ? '' : 'HTTP ' + r.status;
+  } catch (e) { return 'ネットワーク: ' + (e && e.message || e); }
 }
 $('#pushGen').addEventListener('click', () => { const a = new Uint8Array(24); crypto.getRandomValues(a); $('#pushTopic').value = 'hct-' + [...a].map(x => (x % 36).toString(36)).join(''); });
 $('#pushSave').addEventListener('click', () => {
@@ -303,7 +306,9 @@ $('#pushSave').addEventListener('click', () => {
 $('#pushOff').addEventListener('click', () => { localStorage.removeItem(PUSHKEY); pushUI(); panels.forEach(pushTell); toast('通知をやめました'); });
 $('#pushTest').addEventListener('click', async () => {
   if (!TOPIC_RE.test(pushTopic())) { toast('先に保存してください'); return; }
-  toast((await pushSend('💴 テスト通知', 'テストです')) ? 'テスト通知を送りました' : '送れませんでした', 3000);
+  const err = await pushSend('💴 テスト通知', 'テストです');
+  $('#pushState').textContent = err ? `送れませんでした（${err}）` : `送りました。ntfy アプリで購読している名前が「${pushTopic()}」と同じか確かめてください。`;
+  toast(err ? '送れませんでした（' + err + '）' : 'テスト通知を送りました', 4000);
 });
 pushUI();
 let supSeen = null, supAc = null;
