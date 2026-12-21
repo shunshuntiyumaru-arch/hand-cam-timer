@@ -2049,7 +2049,7 @@ function viewerData(msg) {
     $('#schedBox').classList.add('hidden');
     viewerAsk('パスワードが違います'); $('#watchPass').focus(); return;
   }
-  if (msg.t === 'welcome') { VW.ok = true; notesWelcomeAt = Date.now(); const P = readJSON(PKEY) || {}; P[WATCH] = VW.pass; writeJSON(PKEY, P); viewerChatUI(true); return; }
+  if (msg.t === 'welcome') { likeSent = likeAck = 0; VW.ok = true; notesWelcomeAt = Date.now(); const P = readJSON(PKEY) || {}; P[WATCH] = VW.pass; writeJSON(PKEY, P); viewerChatUI(true); return; }
   if (msg.t === 'chat' || msg.t === 'sc') { chatShow(msg); return; }
   if (msg.t === 'chatlog') { (Array.isArray(msg.list) ? msg.list : []).forEach(m => m && (m.t === 'chat' || m.t === 'sc') && chatShow(m, true)); return; }
   if (/^note/.test(msg.t)) { viewerNote(msg); return; }
@@ -2912,7 +2912,7 @@ if (WATCH) {
 
 /* ---------- ハート（TikTok 風のいいね） ----------
    視聴者は画面をダブルタップするとハートを送れる（続けてトントン叩くと、叩くたびに1つずつ増える）。
-   視聴者はまとめて0.5秒ごとに送り、配信者が数えて（1人1秒に15個まで）全員に合計を配る。合計は配信ごとに0から。 */
+   視聴者はまとめて0.5秒ごとに送り、配信者が数えて全員に合計を配る（1人いくつでも送れる）。合計は配信ごとに0から。 */
 const LIKE_COLORS = ['❤️', '💖', '💗', '💕', '🩷', '❤️'];
 function likeHeart(x, y, big) {                        // タップした場所に大きなハートがぽんと出て、少し上がって消える
   const fx = $('#likeFx'); if (!fx) return;
@@ -2963,10 +2963,8 @@ function likeCountUI(n) {
 let likeAddPending = 0, likeBcTimer = 0;
 function likeRecv(v, n) {
   n = Math.floor(+n) || 0; if (n <= 0) return;
-  const now = Date.now();
-  if (!v.lkAt || now - v.lkAt >= 1000) { v.lkAt = now; v.lkN = 0; }
-  n = Math.min(n, 15 - v.lkN); if (n <= 0) return;      // 1人1秒に15個まで
-  v.lkN += n; v.lkOwn = (v.lkOwn || 0) + n;
+  n = Math.min(n, 300);                                // 1人の数に上限はない。1回の知らせで300個を超える数は、指では叩けないので打ち切る
+  v.lkOwn = (v.lkOwn || 0) + n; v.lkSum = (v.lkSum || 0) + n;
   live.likes += n; likeAddPending += n;
   likeCountUI(live.likes); likeFloat(n);
   if (!likeBcTimer) likeBcTimer = setTimeout(likeBroadcast, 500);
@@ -2976,26 +2974,30 @@ function likeBroadcast() {
   const add = likeAddPending; likeAddPending = 0;
   live.viewers.forEach(v => {                          // 自分の分は自分の画面でもう出しているので、ほかの人の分だけ浮かべる
     const others = Math.max(0, add - (v.lkOwn || 0)); v.lkOwn = 0;
-    if (v.conn.open) try { v.conn.send({ t: 'likes', n: live.likes, add: others }); } catch (_) {}
+    if (v.conn.open) try { v.conn.send({ t: 'likes', n: live.likes, add: others, mine: v.lkSum || 0 }); } catch (_) {}
   });
 }
 /* 視聴者：ダブルタップでハート、受け取った合計を出す */
-let likeShown = 0, likeQueue = 0, likeSendTimer = 0;
+/* 視聴者の画面の数＝配信者が数えた合計＋自分が送ったのにまだ数えられていない分＋まだ送っていない分。
+   （以前は送ったあと配信者の返事が来るまで数が戻ってしまい、配信者のページが古いと「1」のままだった） */
+let likeShown = 0, likeQueue = 0, likeSendTimer = 0, likeSent = 0, likeAck = 0;
+const likeMineUI = () => likeCountUI(likeShown + Math.max(0, likeSent - likeAck) + likeQueue);
 function viewerLikes(msg) {
-  const n = Math.max(0, Math.floor(+msg.n) || 0);
-  likeShown = n; likeCountUI(n + likeQueue);
+  likeShown = Math.max(0, Math.floor(+msg.n) || 0);
+  likeAck = Math.max(0, Math.floor(+msg.mine) || 0);
+  likeMineUI();
   if (msg.add > 0) likeFloat(Math.floor(+msg.add));
 }
 function likeSend() {
   likeSendTimer = 0;
   if (!likeQueue) return;
-  const n = Math.min(likeQueue, 15); likeQueue -= n;
-  if (VW.conn && VW.conn.open) try { VW.conn.send({ t: 'like', n }); } catch (_) {}
-  if (likeQueue) likeSendTimer = setTimeout(likeSend, 1000);
+  const n = Math.min(likeQueue, 300); likeQueue -= n;
+  if (VW.conn && VW.conn.open) try { VW.conn.send({ t: 'like', n }); likeSent += n; } catch (_) {}
+  if (likeQueue) likeSendTimer = setTimeout(likeSend, 500);
 }
 function likeTap(x, y) {
   likeHeart(x, y, false); likeFloat(1);
-  likeQueue++; likeCountUI(likeShown + likeQueue);
+  likeQueue++; likeMineUI();
   if (!likeSendTimer) likeSendTimer = setTimeout(likeSend, 500);
 }
 if (WATCH) {

@@ -28,6 +28,7 @@ async def main():
         errs = []
         hctx = await b.new_context(viewport={"width": 390, "height": 844}, permissions=["camera", "microphone"])
         host = await hctx.new_page(); host.on("pageerror", lambda e: errs.append("host: " + str(e)))
+        await host.add_init_script("window.__chimes = 0; const _o = window.AudioContext && AudioContext.prototype.createOscillator; if (_o) AudioContext.prototype.createOscillator = function () { window.__chimes++; return _o.call(this); };")
         await host.goto(URL); await host.wait_for_timeout(1500)
         if not await host.evaluate("document.body.classList.contains('edit')"):
             await host.evaluate("document.getElementById('gear').click()")
@@ -70,6 +71,7 @@ async def main():
         check("streak adds per tap", await wait_for(host, HN + " === '5'", 5000), await host.evaluate(HN))
         check("all screens agree", await wait_for(bb, VN + " === '5'", 5000) and await wait_for(a, VN + " === '5'", 5000))
         await host.screenshot(path=f"{SHOTS}/lk1-host.png")
+        check("host: hearts make no sound or alert card", await host.evaluate("window.__chimes") == 0 and not await host.evaluate("document.getElementById('hostAlert').classList.contains('in')"))
 
         # 入力欄やボタンをダブルタップしてもハートは出ない
         await a.wait_for_timeout(800)
@@ -77,12 +79,16 @@ async def main():
         await a.dblclick("#watchers"); await a.wait_for_timeout(900)
         check("double tap on controls: no heart", await a.evaluate(VN) == "5")
 
-        # たくさん叩いても、配信者が数えた数と全員の数がそろう（1人1秒に15個まで）
+        # 1人で何個でも送れる：素早く60回叩くと全部数えられ、全員の数がそろう。叩いている間、数は一度も戻らない
+        await a.evaluate("""window.__lk = []; new MutationObserver(() => window.__lk.push(document.getElementById('likeN').textContent))
+          .observe(document.getElementById('likeN'), { childList: true, characterData: true, subtree: true })""")
         await a.mouse.click(200, 420); await a.wait_for_timeout(100)
-        await taps(a, 40, gap=60)
-        await a.wait_for_timeout(5000)
+        await taps(a, 60, gap=50)
+        await a.wait_for_timeout(3000)
         h, va, vb = await host.evaluate(HN), await a.evaluate(VN), await bb.evaluate(VN)
-        check("counts agree after spam", h == va == vb and int(h) > 5, (h, va, vb))
+        check("no per-person limit: all 60 counted, screens agree", h == va == vb == "65", (h, va, vb))
+        seq = [int(x) for x in await a.evaluate("window.__lk")]
+        check("viewer count never goes back while tapping", seq and all(x <= y for x, y in zip(seq, seq[1:])), seq[:80])
 
         # あとから入った人にも合計が届く
         cc, c3 = await viewer()

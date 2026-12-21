@@ -42,7 +42,7 @@ iPhoneのSafariで開いて使います。
   - `test_remember.py` は視聴者のパスワードを覚えておくこと（開き直すと入力なしでつながる。配信者が変えたら入力欄に戻る）
   - `test_notes.py` は勉強の軌跡（投稿・視聴者の一覧と拡大・削除・あとから入った視聴者・パスワード違いには届かない・読み込み直しても残る）
   - `test_gift.py` はギフト（受け取り済みでコインが届く・贈ると全員に演出・連続で ×3・足りないときは配信者が断る・読み込み直しても残る・外すと戻る）
-  - `test_orient.py` は縦横（横の配信者を縦の視聴者が見る・回す・配信者が縦にする）、`test_watchers.py` は視聴者数と名前の一覧、`test_likes.py` はハート（ダブルタップで出る・1回では出ない・続けて叩くと増える・ボタンの上では出ない・全員の数がそろう・あとから入った人にも届く）。配信者・視聴者がキーボードを出しても枠が細長くならないことも確かめる
+  - `test_orient.py` は縦横（横の配信者を縦の視聴者が見る・回す・配信者が縦にする）、`test_watchers.py` は視聴者数と名前の一覧、`test_likes.py` はハート（ダブルタップで出る・1回では出ない・続けて叩くと増える・ボタンの上では出ない・1人で何個でも送れて全員の数がそろう・あとから入った人にも届く）。配信者・視聴者がキーボードを出しても枠が細長くならないことも確かめる
   - `test_audio.py` は配信の声（声が映像より後に届く場合・音ありの自動再生が断られる場合・配信中にマイクが止まる場合。待ち合わせサーバーは `test_live.py` と同じ）
   - `test_calendar.py` は Firebase エミュレーターが要る（起動していなければ `npx --yes firebase-tools@14 emulators:start --only auth,firestore --project demo-hct --config dev/firebase/firebase.json` で自動起動。Java 21 以上）
 - 予定：Firestore `calendars/{calId}`（calId＝視聴用リンクの番号＋視聴パスワードのハッシュ）と `owners/{uid}`。ルールは `dev/firebase/firestore.rules`。`?fb=emu` でエミュレーターを使う
