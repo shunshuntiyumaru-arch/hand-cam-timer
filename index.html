@@ -722,12 +722,10 @@ p[data-guide],li[data-guide]{position:relative;padding-right:30px}
       <h3 class="calh">応援（PayPay）</h3>
       <div class="sctotal"><span id="scTotal"></span><button type="button" class="linkbtn hidden" id="scClear">記録を消す</button></div>
       <p class="note">PayPay のリンクは、運営用の別の画面にだけ送られます（この画面には出ません）。</p>
-      <details class="postbox"><summary>リンクが届いたときのメール通知（EmailJS）</summary>
-        <p class="note">emailjs.com で作った Service ID・Template ID・Public Key を入れます。メールの宛先は EmailJS のテンプレート側で決めます。テンプレートでは {{amount}} {{name}} {{message}} {{link}} {{live}} が使えます。この端末にだけ保存されます。</p>
-        <label class="field">Service ID<input type="text" id="mailSvc" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-        <label class="field">Template ID<input type="text" id="mailTpl" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-        <label class="field">Public Key<input type="text" id="mailKey" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-        <div class="row"><button type="button" id="mailSave">保存</button><button type="button" id="mailTest">テスト送信</button></div>
+      <details class="postbox"><summary>応援が届いたときのスマホ通知（ntfy）</summary>
+        <p class="note">スマホに無料アプリ「ntfy」を入れ、下の名前を購読すると、応援が届くたびに通知が来ます（金額と名前だけ。リンクは入りません）。タップすると管理サイトが開きます。名前を知っている人は誰でも購読できるので、人に教えないでください。</p>
+        <label class="field">通知の名前（ntfy のトピック）<input type="text" id="pushTopic" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+        <div class="row"><button type="button" id="pushGen">ランダムな名前を作る</button><button type="button" id="pushSave">保存</button><button type="button" id="pushTest">テスト送信</button></div>
       </details>
       <div class="coinline" id="coinList"></div>
       <div id="scList"></div>
@@ -2542,18 +2540,18 @@ function liveOnMsg(v, msg) {
 }
 /* 応援のリンクを管理ページへ送る（Firestore の supports。管理者だけが読める）。メールの通知も出す。
    送れなかったときだけ、リンクを端末に残して「受け取る」を出す（なくさないため） */
-function mailCfg() { return readJSON('hct-mail-v1') || {}; }
-async function supportMail(rec, link) {
-  const c = mailCfg(); if (!c.svc || !c.tpl || !c.key) return false;
+function pushCfg() { return readJSON('hct-push-v1') || {}; }
+async function supportMail(rec) {                        // スマホへのプッシュ通知（ntfy.sh）。通知には金額と名前だけ入れ、リンクは入れない
+  const c = pushCfg(); if (!/^[A-Za-z0-9_-]{16,64}$/.test(c.topic || '')) return false;
   try {
-    const r = await fetch('https://api.emailjs.com/api/v1.0/email/send', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ service_id: c.svc, template_id: c.tpl, user_id: c.key, template_params: {
-        amount: yen(rec.amount), name: rec.name, message: rec.text || '', link, live: clip(S.live.hname, 20) || '配信' } }) });
+    const r = await fetch('https://ntfy.sh/', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ topic: c.topic, title: '💴 応援が届きました', message: `${rec.name} さん ${yen(rec.amount)}` + (rec.text ? `\n${rec.text}` : ''),
+        priority: 4, tags: ['moneybag'], click: new URL('admin.html', location.href).href }) });
     return r.ok;
   } catch (_) { return false; }
 }
 async function supportSend(rec, link) {
-  supportMail(rec, link);
+  supportMail(rec);
   let ok = false;
   for (let i = 0; i < 4 && !ok; i++) {
     try { await fsSet('supports/' + rec.id, { id: rec.id, liveId: liveId(), host: clip(S.live.hname, 20), name: rec.name, amount: rec.amount, text: rec.text || '', link, at: new Date(rec.at) }); ok = true; }
@@ -2564,6 +2562,12 @@ async function supportSend(rec, link) {
     if (y) { y.link = link; writeJSON(SCKEY, A); scListUI(); }
     toast('応援のリンクを管理ページへ送れませんでした（配信画面に残しました）', 4000);
   }
+}
+function scMark(id, on) {                                  // 受け取り済みにして、コインを渡す（外したら戻す）。配信画面のチェックと管理サイトの両方から
+  const A = readJSON(SCKEY) || [], y = A.find(z => z.id === id); if (!y) return null;
+  y.got = !!on;
+  if (y.vid && !!on !== !!y.coined) { y.coined = !!on; coinAdd(y.vid, on ? y.amount : -y.amount, y.name); }
+  writeJSON(SCKEY, A); return y;
 }
 function scListUI() {
   const L = readJSON(SCKEY) || [], list = $('#scList'); list.textContent = '';
@@ -2581,13 +2585,8 @@ function scListUI() {
     if (x.link) { const a = row.querySelector('.recv'); a.href = x.link; a.classList.remove('hidden'); }   // 管理ページへ送れなかったときだけ
     const cb = row.querySelector('input'); cb.checked = !!x.got;
     cb.addEventListener('change', () => {
-      const A = readJSON(SCKEY) || []; const y = A.find(z => z.id === x.id);
-      if (y) {
-        y.got = cb.checked;
-        if (y.vid && cb.checked !== !!y.coined) { y.coined = cb.checked; coinAdd(y.vid, cb.checked ? y.amount : -y.amount, y.name); }   // 受け取りを確かめたらコインを渡す（外したら戻す）
-        writeJSON(SCKEY, A);
-        x.coined = y.coined; scCoinTag(row, x);
-      }
+      const y = scMark(x.id, cb.checked);
+      if (y) { x.coined = y.coined; scCoinTag(row, x); }
       row.classList.toggle('got', cb.checked);
     });
     scCoinTag(row, x);
@@ -2601,12 +2600,13 @@ function scCoinTag(row, x) {
   t.textContent = x.coined ? `🪙 ${x.amount.toLocaleString('ja-JP')} 渡し済み` : '受け取るとコインを渡します';
 }
 {
-  const c = mailCfg(); $('#mailSvc').value = c.svc || ''; $('#mailTpl').value = c.tpl || ''; $('#mailKey').value = c.key || '';
-  const save = () => writeJSON('hct-mail-v1', { svc: $('#mailSvc').value.trim(), tpl: $('#mailTpl').value.trim(), key: $('#mailKey').value.trim() });
-  $('#mailSave').addEventListener('click', () => { save(); toast('保存しました', 1500); });
-  $('#mailTest').addEventListener('click', async () => {
-    save(); const ok = await supportMail({ amount: 100, name: 'テスト', text: 'テスト送信です' }, 'https://pay.paypay.ne.jp/test');
-    toast(ok ? 'テストメールを送りました（届くまで少しかかります）' : '送れませんでした（IDを確かめてください）', 3500);
+  $('#pushTopic').value = pushCfg().topic || '';
+  const save = () => writeJSON('hct-push-v1', { topic: $('#pushTopic').value.trim() });
+  $('#pushGen').addEventListener('click', () => { const a = new Uint8Array(24); crypto.getRandomValues(a); $('#pushTopic').value = 'hct-' + [...a].map(x => (x % 36).toString(36)).join(''); save(); });
+  $('#pushSave').addEventListener('click', () => { save(); toast('保存しました', 1500); });
+  $('#pushTest').addEventListener('click', async () => {
+    save(); const ok = await supportMail({ amount: 100, name: 'テスト', text: 'テスト通知です' });
+    toast(ok ? 'テスト通知を送りました' : '送れませんでした（名前は英数字・-・_ で16文字以上）', 3500);
   });
 }
 $('#scClear').addEventListener('click', () => { if (confirm('応援の記録をすべて消しますか？（受け取っていないリンクも消えます）')) { writeJSON(SCKEY, []); scListUI(); } });
@@ -3056,6 +3056,8 @@ function admOnMsg(a, msg) {
       B[vid] = { name: snap ? snap.name : '' }; writeJSON(BANKEY, B);
       live.viewers.forEach(v => { if (v.vid === vid) { try { v.conn.send({ t: 'kicked' }); } catch (_) {} setTimeout(() => { try { v.conn.close(); } catch (_) {} }, 800); } });
     } else { delete B[vid]; writeJSON(BANKEY, B); }
+  } else if (msg.t === 'scgot' && typeof msg.id === 'string') {
+    scMark(msg.id, msg.on !== false); scListUI();
   } else if (msg.t === 'giftcost') {
     const g = GIFTS.find(x => x.id === msg.id); if (!g) return;
     const m = readJSON(GCKEY) || {}, c = Math.floor(+msg.cost);

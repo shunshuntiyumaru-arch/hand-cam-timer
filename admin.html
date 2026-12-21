@@ -292,17 +292,23 @@ async function loadSupports(token) {
   supSeen = new Set(list.map(d => d.doc));
   const box = $('#supList'); box.textContent = '';
   $('#sups').classList.toggle('hidden', !list.length);
-  $('#supN').textContent = list.length ? `　${list.length}件（受け取ったら「済み」で消します）` : '';
+  $('#supN').textContent = list.length ? `　${list.length}件` : '';
   list.forEach(d => {
     const el = document.createElement('div'); el.className = 'sup' + (fresh.some(f => f.doc === d.doc) ? ' new' : '');
-    el.innerHTML = '<div class="h"><span class="a"></span><span class="n"></span><span class="meta t"></span></div><div class="m"></div><div class="r"><a target="_blank" rel="noopener noreferrer">PayPay のリンクを開く</a><button type="button">受け取り済み（消す）</button></div>';
+    el.innerHTML = '<div class="h"><span class="a"></span><span class="n"></span><span class="meta t"></span></div><div class="m"></div><div class="r"><a target="_blank" rel="noopener noreferrer">PayPay のリンクを開く</a><button type="button" class="got">受け取り済み（コインを渡して消す）</button><button type="button" class="nocoin">コインなしで消す</button></div>';
     el.querySelector('.a').textContent = '¥' + num(d.amount); el.querySelector('.n').textContent = d.name;
     const t = new Date(d.at); el.querySelector('.t').textContent = `${d.host || ''} ${t.getMonth() + 1}/${t.getDate()} ${t.getHours()}:${String(t.getMinutes()).padStart(2, '0')}`;
     el.querySelector('.m').textContent = d.text || '';
     const a = el.querySelector('a'); if (/^https:\/\/([\w-]+\.)*paypay\.ne\.jp(\/|$)/.test(d.link)) a.href = d.link; else a.remove();
-    el.querySelector('button').addEventListener('click', async () => {
+    const del = async () => {
       try { await fs('DELETE', '/documents/supports/' + d.doc, await user.getIdToken()); el.remove(); supSeen.delete(d.doc); if (!box.children.length) $('#sups').classList.add('hidden'); } catch (_) { toast('消せませんでした'); }
+    };
+    el.querySelector('.got').addEventListener('click', () => {      // 配信者の端末に「受け取り済み」を伝える（コインを渡す）。つながっていなければ消さない
+      const P = panels.get(d.liveId);
+      if (!P || !P.send({ t: 'scgot', id: d.id, on: true })) { toast('配信のスマホにつながっていないので、コインを渡せません'); return; }
+      del();
     });
+    el.querySelector('.nocoin').addEventListener('click', del);
     box.appendChild(el);
   });
   if (fresh.length) {

@@ -54,7 +54,7 @@ async def main():
         mails = []
         async def mail(route):
             mails.append(json.loads(route.request.post_data)); await route.fulfill(status=200, body="OK")
-        await ctx.route("https://api.emailjs.com/**", mail)
+        await ctx.route("https://ntfy.sh/**", mail)
         await h.goto(URL); await h.wait_for_timeout(1500)
         if not await h.evaluate("document.body.classList.contains('edit')"):
             await h.evaluate("document.getElementById('gear').click()")
@@ -64,9 +64,11 @@ async def main():
         await wait_for(h, "document.getElementById('liveStatus').textContent === '配信中'")
         link = await h.input_value("#liveUrl")
         await h.evaluate("document.querySelectorAll('details.postbox').forEach(d => d.open = true)")
-        await h.fill("#mailSvc", "service_x"); await h.fill("#mailTpl", "template_x"); await h.fill("#mailKey", "pubkey_x")
-        await h.click("#mailTest"); await h.wait_for_timeout(800)
-        check("test mail sent via EmailJS", len(mails) == 1 and mails[0]["service_id"] == "service_x" and mails[0]["user_id"] == "pubkey_x", mails)
+        await h.click("#pushGen")
+        topic = await h.input_value("#pushTopic")
+        check("random topic generated", topic.startswith("hct-") and len(topic) == 28, topic)
+        await h.click("#pushTest"); await h.wait_for_timeout(800)
+        check("test push sent via ntfy", len(mails) == 1 and mails[0]["topic"] == topic and "admin.html" in mails[0]["click"], mails)
         mails.clear()
 
         vc = await b.new_context(viewport={"width": 390, "height": 844})
@@ -84,7 +86,7 @@ async def main():
         rec = json.loads(await h.evaluate("localStorage.getItem('hct-sc-v1')"))[0]
         check("host keeps no link locally", "link" not in rec and LINK not in await h.evaluate("localStorage.getItem('hct-sc-v1')"))
         check("host list shows no open-link button", await h.evaluate("[...document.querySelectorAll('#scList .recv')].every(a => a.classList.contains('hidden'))"))
-        check("mail sent with amount and link", len(mails) == 1 and mails[0]["template_params"]["link"] == LINK and mails[0]["template_params"]["amount"].endswith("500") and mails[0]["template_params"]["name"] == "たろう", mails)
+        check("push has name and amount but NOT the link", len(mails) == 1 and "たろう" in mails[0]["message"] and "500" in mails[0]["message"] and "paypay" not in json.dumps(mails[0]), mails)
 
         check("anonymous cannot read supports", fs_call("GET", "supports", token=None) == 403)
         bad = {"fields": {"id": {"stringValue": "abcdef1"}, "liveId": {"stringValue": "x"}, "host": {"stringValue": "h"}, "name": {"stringValue": "n"},
@@ -113,7 +115,11 @@ async def main():
         # 2件目：管理ページを開いたまま届く → 新着として光る
         await v.click("#scOpen"); await v.wait_for_timeout(1600); await v.fill("#scName", "たろう"); await v.fill("#scAmount", "1000"); await v.fill("#scText", ""); await v.fill("#scLink", LINK); await v.click("#scSend")
         check("new support appears while open (flagged new)", await wait_for(adm, "document.querySelectorAll('#supList .sup').length === 2 && !!document.querySelector('#supList .sup.new')", 20000))
-        await adm.click("#supList .sup button"); await adm.wait_for_timeout(800)
+        await adm.wait_for_function("document.querySelectorAll('#lives .live.on').length === 1", timeout=20000)
+        await adm.click("#supList .sup .got")
+        check("admin marks received: viewer gets the coins", await wait_for(v, "document.getElementById('coinN').textContent === '1000'", 8000), await v.evaluate("document.getElementById('coinN').textContent"))
+        check("host list marks it received", await wait_for(h, "[...document.querySelectorAll('#scList .scitem')].some(r => r.classList.contains('got'))", 5000))
+        await adm.wait_for_timeout(800)
         check("done button removes it", await adm.evaluate("document.querySelectorAll('#supList .sup').length") == 1 and len(fs_call("GET", "supports", token=tok).get("documents", [])) == 1)
 
         # 送れなかったとき：リンクを端末に残して「受け取る」を出す
