@@ -226,6 +226,32 @@ body.edit:not(.viewer) #chatBar{display:none!important}
 #edgeGlow.on{animation:edgeglow 1s ease-in-out 3}
 @keyframes edgeglow{0%,100%{opacity:0}40%{opacity:1}}
 body.viewer #hostAlert,body.viewer #edgeGlow{display:none}
+/* ===== iPad などからノートを送る（投稿用リンク）===== */
+.postbox{margin:4px 0 10px;padding:8px 12px;border-radius:10px;background:rgba(255,255,255,.05)}
+.postbox summary{cursor:pointer;font-size:14px;font-weight:700;padding:4px 0}
+#postWho{margin-top:4px}
+#postView{display:none}
+body.poster #postView{display:flex;position:fixed;inset:0;z-index:200;flex-direction:column;align-items:center;gap:14px;overflow-y:auto;
+  padding:calc(24px + env(safe-area-inset-top)) 18px calc(24px + env(safe-area-inset-bottom));background:#0f1117;color:#fff}
+body.poster > :not(#postView):not(#toast):not(script){display:none !important}
+#postView h1{font-size:22px;margin:6px 0 0}
+#postView .pst{font-size:14px;color:#aab;text-align:center;white-space:pre-line;min-height:2.6em}
+#postView .pst.ok{color:#5fe3a1}
+#postView .pst.bad{color:#ff6b81}
+#postView .pbtns{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;width:100%;max-width:640px}
+#postView .pbtn{flex:1 1 220px;display:flex;flex-direction:column;align-items:center;gap:6px;padding:22px 12px;border-radius:18px;
+  background:#1f2330;border:1px solid rgba(255,255,255,.14);font-size:18px;font-weight:800;cursor:pointer}
+#postView .pbtn .e{font-size:40px;line-height:1}
+#postView .pbtn input{display:none}
+#postView .phint{font-size:12px;color:#889;max-width:640px;text-align:center;line-height:1.7}
+#postList{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px;width:100%;max-width:640px}
+#postList .pi{position:relative;border-radius:10px;overflow:hidden;background:#1a1d26;aspect-ratio:3/4}
+#postList .pi img{width:100%;height:100%;object-fit:cover;display:block}
+#postList .pi .s{position:absolute;left:0;right:0;bottom:0;padding:4px 6px;font-size:11px;font-weight:700;background:rgba(0,0,0,.65)}
+#postList .pi.ok .s{color:#5fe3a1}
+#postList .pi.ng .s{color:#ff6b81}
+#postDrop{display:none}
+body.poster.dragover #postView{outline:3px dashed var(--accent);outline-offset:-10px}
 /* ===== ハート（TikTok 風のいいね）===== */
 #likes{position:fixed;right:calc(10px + env(safe-area-inset-right));top:calc(52px + env(safe-area-inset-top));z-index:42;display:none;
   align-items:center;gap:4px;padding:6px 12px;border-radius:999px;border:1px solid rgba(255,255,255,.22);background:rgba(0,0,0,.45);color:#fff;
@@ -444,6 +470,16 @@ p[data-guide],li[data-guide]{position:relative;padding-right:30px}
 </head>
 <body>
 
+<div id="postView" aria-live="polite">
+  <h1>📲 ノートを配信に送る</h1>
+  <div class="pst" id="postStatus">配信につないでいます…</div>
+  <div class="pbtns">
+    <label class="pbtn"><span class="e">📷</span>撮って送る<input type="file" id="postCam" accept="image/*" capture="environment"></label>
+    <label class="pbtn"><span class="e">🖼️</span>写真を選んで送る<input type="file" id="postPick" accept="image/*" multiple></label>
+  </div>
+  <p class="phint">ノートアプリの画面をスクショして「写真を選んで送る」から選ぶか、ノートアプリから画像をこの画面にドラッグして落としても送れます（キーボードがあれば、コピーした画像を ⌘V で貼り付けても送れます）。配信につながっていないときは、つながったときにまとめて送ります。</p>
+  <div id="postList"></div>
+</div>
 <div id="stage">
   <video id="video" playsinline autoplay muted></video>
   <div id="images"></div>
@@ -663,11 +699,17 @@ p[data-guide],li[data-guide]{position:relative;padding-right:30px}
         <div class="row"><button type="button" class="danger" id="liveStop">配信を止める</button></div>
       </div>
       <p class="note" data-guide="live-note">視聴は3人程度まで。配信中は Safari をこの画面のまま開いておいてください（ほかのアプリに切り替えると、映像と声が止まります）。</p>
-      <div class="row"><button type="button" id="liveNewId">新しいリンクにする</button></div>
+      <div class="row"><button type="button" id="liveNewId">新しいリンクにする</button><button type="button" id="likeReset">ハートの数を0にする</button></div>
 
       <h3 class="calh">勉強の軌跡（ノート）</h3>
       <label class="filebtn">＋ ノートの写真を投稿<input type="file" id="noteIn2" accept="image/*" multiple></label>
       <p class="note" data-guide="notes">配信中は画面の ✍️ からも投稿できます。投稿したノートは、視聴者が「勉強の軌跡W」で見られます（パスワードが合った人だけ）。写真はこの端末に残り、あとから入った視聴者にも届きます。</p>
+      <details class="postbox"><summary>📲 iPad など別の端末から投稿する</summary>
+        <p class="note" data-guide="notes-post">このリンクを iPad で開くと、撮る・選ぶだけで、配信中のこのスマホにノートが届きます。リンクを知っている人は誰でも投稿できるので、自分だけで使ってください（視聴者に送らない）。</p>
+        <label class="field">投稿用のリンク（自分用）<input type="text" id="postUrl" readonly aria-label="投稿用のリンク"></label>
+        <div class="row"><button type="button" id="postShare">リンクを送る</button><button type="button" id="postCopy">コピー</button><button type="button" id="postNew">新しいリンクにする</button></div>
+        <div class="note" id="postWho"></div>
+      </details>
       <div class="sctotal"><span id="notesTotal"></span><button type="button" class="linkbtn hidden" id="notesSee">見る</button><button type="button" class="linkbtn hidden" id="notesClear">全部消す</button></div>
       <div class="notelist" id="noteList"></div>
 
@@ -802,6 +844,7 @@ function merge(def, obj) {
 function readJSON(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (_) { return null; } }
 function writeJSON(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} }
 const WATCH = (location.hash.match(/[#&]watch=([\w-]+)/) || [])[1] || null;   // 視聴モード
+const POST = (m => m ? { id: m[1], key: m[2] } : null)(location.hash.match(/[#&]post=([\w-]+)\.([a-z0-9]+)/));   // ノート投稿用（iPad など）
 const savedS = WATCH ? null : readJSON(KEY);
 const firstVisit = !WATCH && !savedS;
 let S = merge(DEFAULTS, savedS || {});
@@ -811,7 +854,7 @@ let C = Object.assign({ n: 1, marks: [], doneAt: 0 }, WATCH ? {} : readJSON(CKEY
 if (!Array.isArray(C.marks)) C.marks = [];
 C.marks = C.marks.slice(0, Math.max(0, C.n - 1));
 while (C.marks.length < C.n - 1) C.marks.push(null);
-const live = { peer: null, viewers: new Map(), mic: null, state: 'off', likes: 0 };   // 配信の状態
+const live = { peer: null, viewers: new Map(), mic: null, state: 'off', likes: 0, likeBy: {}, posters: new Set() };   // 配信の状態
 const save = () => { if (WATCH) return; writeJSON(KEY, S); liveDirty(); };
 const saveT = () => { if (WATCH) return; writeJSON(TKEY, T); liveDirty(); };
 const saveC = () => { if (WATCH) return; writeJSON(CKEY, C); liveDirty(); };
@@ -1653,9 +1696,10 @@ function liveUI(state, text) {
   $('#liveStatus').textContent = text || (state === 'on' ? '配信中' : state === 'wait' ? '準備中…' : '');
   $('#liveCount').textContent = live.viewers.size;
   $('#liveBadgeN').textContent = live.viewers.size;
-  $('#liveWho').textContent = live.viewers.size ? '見ている人：' + watcherNames().join('、') : '';
+  liveWhoUI();
   watchersSend();
   $('#liveUrl').value = watchUrl();
+  postUI();
   $('#chkMicMute').checked = !!(live.mic && !live.mic.enabled);
   $('#micMuteRow').classList.toggle('hidden', !live.mic);
   micState();
@@ -1671,7 +1715,7 @@ async function liveStart() {
   if (!stream) { toast('先にカメラを起動してください'); return; }
   if (!normPass(S.live.pass)) { toast('先に視聴パスワードを決めてください'); $('#inLivePass').focus(); return; }
   liveUI('wait');
-  live.likes = 0; likeCountUI(0);                      // ハートは配信ごとに数え直す
+  live.likes = likeLoad(); likeCountUI(live.likes);    // 読み込み直したり始め直したりしても、6時間以内なら続きから数える
   if (S.live.mic && !await micGet()) toast('マイクを使えませんでした。声なしで配信します', 3500);
   livePeer(0);
 }
@@ -1784,8 +1828,17 @@ function liveAccept(conn) {
     v.last = Date.now();                               // 視聴者からの合図
     if (!msg) return;
     if (v.ok) { liveOnMsg(v, msg); return; }
+    if (v.post) { postOnMsg(v, msg); return; }
     if (msg.t !== 'hello') return;
     clearTimeout(v.wait);
+    if (msg.post !== undefined) {                      // iPad などの投稿用リンクから（視聴者には数えない）
+      if (!postKeyOk(msg.post)) { setTimeout(() => kick('badpost'), 1000); return; }
+      v.post = true; live.posters.add(v);
+      conn.on('close', () => { live.posters.delete(v); postWhoUI(); });
+      conn.send({ t: 'postok', n: NOTES.length }); postWhoUI();
+      toast('📲 投稿用の端末がつながりました', 2000);
+      return;
+    }
     if (!passOk(msg.pass)) { setTimeout(() => kick('badpass'), 1000); return; }   // 総当たりを遅らせる
     if (live.viewers.size >= LIVE_MAX) { kick('full'); return; }
     v.ok = true;
@@ -1820,7 +1873,7 @@ function liveStop() {
   liveBroadcast({ t: 'bye' });
   const peer = live.peer; live.peer = null;
   live.viewers.forEach(v => { try { v.call && v.call.close(); } catch (_) {} try { v.conn.close(); } catch (_) {} });
-  live.viewers.clear();
+  live.viewers.clear(); live.posters.clear(); postWhoUI();
   if (live.mic) { live.mic.stop(); live.mic = null; }
   if (peer) setTimeout(() => peer.destroy(), 300);
   liveUI('off');
@@ -2049,7 +2102,7 @@ function viewerData(msg) {
     $('#schedBox').classList.add('hidden');
     viewerAsk('パスワードが違います'); $('#watchPass').focus(); return;
   }
-  if (msg.t === 'welcome') { likeSent = likeAck = 0; VW.ok = true; notesWelcomeAt = Date.now(); const P = readJSON(PKEY) || {}; P[WATCH] = VW.pass; writeJSON(PKEY, P); viewerChatUI(true); return; }
+  if (msg.t === 'welcome') { likeSent = likeAck = likeFloor = 0; VW.ok = true; notesWelcomeAt = Date.now(); const P = readJSON(PKEY) || {}; P[WATCH] = VW.pass; writeJSON(PKEY, P); viewerChatUI(true); return; }
   if (msg.t === 'chat' || msg.t === 'sc') { chatShow(msg); return; }
   if (msg.t === 'chatlog') { (Array.isArray(msg.list) ? msg.list : []).forEach(m => m && (m.t === 'chat' || m.t === 'sc') && chatShow(m, true)); return; }
   if (/^note/.test(msg.t)) { viewerNote(msg); return; }
@@ -2545,11 +2598,7 @@ async function notePost(files) {
   for (const f of files) {
     try {
       const { type, buf } = await shrinkImage(f);
-      const meta = { id: 'note-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), at: Date.now(), done: Math.max(0, C.n - 1) };
-      await idbPut(meta.id, { type, buf });
-      noteAdd(meta, buf, type);
-      writeJSON(NOTEKEY, noteMetas());
-      liveBroadcast(Object.assign({ t: 'note', type, buf }, meta));
+      await noteSave(type, buf);
       ok++;
     } catch (_) {}
   }
@@ -2557,6 +2606,66 @@ async function notePost(files) {
   noteListUI(); notesUI();
   if (ok) toast(live.viewers.size ? `ノートを投稿しました（視聴者 ${live.viewers.size}人に送りました）` : 'ノートを投稿しました（視聴者が入ると届きます）', 2500);
   else toast('写真を読み込めませんでした');
+}
+async function noteSave(type, buf) {                   // 1枚保存して、視聴者に配る
+  const meta = { id: 'note-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), at: Date.now(), done: Math.max(0, C.n - 1) };
+  await idbPut(meta.id, { type, buf });
+  noteAdd(meta, buf, type);
+  writeJSON(NOTEKEY, noteMetas());
+  liveBroadcast(Object.assign({ t: 'note', type, buf }, meta));
+  return meta;
+}
+/* ---- iPad など別の端末から投稿（投稿用リンク #post=配信の番号.合言葉）----
+   合言葉は配信者の端末だけに置き（localStorage）、ページのプログラムには書かない。視聴パスワードとは別。 */
+const POSTKEY = 'hct-postkey-v1';
+function postKey(renew) {
+  let k = renew ? '' : localStorage.getItem(POSTKEY) || '';
+  if (!/^[a-z0-9]{20,}$/.test(k)) {
+    const a = new Uint8Array(16); crypto.getRandomValues(a);
+    k = [...a].map(x => (x % 36).toString(36)).join('') + Date.now().toString(36).slice(-4);
+    localStorage.setItem(POSTKEY, k);
+  }
+  return k;
+}
+const postKeyOk = k => typeof k === 'string' && k.length >= 20 && k === postKey();
+const postUrl = () => location.origin + location.pathname + location.search + '#post=' + liveId() + '.' + postKey();
+function postWhoUI() {
+  const el = $('#postWho'); if (!el) return;
+  const n = live.posters.size;
+  el.textContent = n ? `📲 投稿用の端末がつながっています（${n}台）` : (live.peer ? '投稿用の端末はつながっていません' : '配信を始めると、投稿用の端末とつながります');
+}
+function postUI() { const i = $('#postUrl'); if (i) i.value = postUrl(); postWhoUI(); }
+async function postOnMsg(v, msg) {
+  if (msg.t !== 'notepost') return;
+  let buf = msg.buf; const ref = String(msg.ref || '').slice(0, 40);
+  if (ArrayBuffer.isView(buf)) buf = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);   // 受け取り方によっては Uint8Array などで届く
+  else if (buf instanceof Blob) buf = await buf.arrayBuffer();
+  const fail = why => { try { v.conn.send({ t: 'noteng', ref, why }); } catch (_) {} };
+  if (!(buf instanceof ArrayBuffer) || !buf.byteLength || buf.byteLength > 6e6) { fail('size'); return; }
+  if (NOTES.length >= NOTE_MAX) { fail('full'); return; }
+  try {
+    await noteSave('image/jpeg', buf);
+    noteListUI(); notesUI();
+    toast('📲 ノートが届きました' + (live.viewers.size ? `（視聴者 ${live.viewers.size}人に送りました）` : ''), 2500);
+    try { v.conn.send({ t: 'noteok', ref, n: NOTES.length }); } catch (_) {}
+  } catch (_) { fail('save'); }
+}
+if (!WATCH) {
+  $('#postCopy').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(postUrl()); toast('投稿用のリンクをコピーしました'); }
+    catch (_) { const i = $('#postUrl'); i.focus(); i.select(); toast('リンクを選択しました。長押しでコピーしてください'); }
+  });
+  $('#postShare').addEventListener('click', async () => {
+    if (navigator.share) { try { await navigator.share({ title: 'ノート投稿用（自分用）', url: postUrl() }); } catch (_) {} }
+    else $('#postCopy').click();
+  });
+  $('#postNew').addEventListener('click', () => {
+    if (!confirm('新しいリンクにしますか？前のリンクでは投稿できなくなります。')) return;
+    postKey(true);
+    live.posters.forEach(v => { try { v.conn.send({ t: 'badpost' }); v.conn.close(); } catch (_) {} });
+    live.posters.clear();
+    postUI(); toast('投稿用のリンクを新しくしました');
+  });
 }
 async function noteDelete(id) {
   noteRemove(id); idbDel(id).catch(() => {});
@@ -2959,18 +3068,46 @@ function likeCountUI(n) {
     const box = $(b); if (box && n) { box.classList.remove('bump'); void box.offsetWidth; box.classList.add('bump'); }
   });
 }
-/* 配信者：受け取って数え、全員にまとめて配る */
+/* 配信者：受け取って数え、全員にまとめて配る。合計はこの端末に残す（iPhone は裏に回ったタブを読み込み直すことがあり、
+   そのたびに0に戻っていた）。同じ視聴用リンクで6時間以内に始め直したときは続きから。「ハートの数を0にする」で0に戻せる */
+const LIKEKEY = 'hct-likes-v1', LIKE_KEEP = 6 * 3600e3;
+function likeLoad() {                                  // 合計を返し、1人ずつの数（live.likeBy）も読み込む
+  const L = readJSON(LIKEKEY), keep = L && L.id === liveId() && Date.now() - (+L.at || 0) < LIKE_KEEP;
+  live.likeBy = keep && L.by && typeof L.by === 'object' ? L.by : {};
+  return keep ? Math.max(0, Math.floor(+L.n) || 0) : 0;
+}
+const likeWho = v => v.vid || 'p:' + v.conn.peer;       // 1人ずつのハートは、スマホ（ブラウザ）ごとの番号で数える
+const likeOf = v => Math.max(0, Math.floor(+(live.likeBy || {})[likeWho(v)]) || 0);
+let likeSaveTimer = 0;
+function likeSave(now) {
+  clearTimeout(likeSaveTimer);
+  const w = () => writeJSON(LIKEKEY, { id: liveId(), n: live.likes, at: Date.now(), by: live.likeBy || {} });
+  if (now) w(); else likeSaveTimer = setTimeout(w, 400);
+}
+if (!WATCH) {
+  window.addEventListener('pagehide', () => { if (live.likes) likeSave(true); });
+  $('#likeReset').addEventListener('click', () => {
+    if (!confirm('ハートの数を0にしますか？（視聴者の画面も0になります）')) return;
+    live.likes = 0; likeAddPending = 0; live.likeBy = {}; likeSave(true); likeCountUI(0);
+    live.viewers.forEach(v => { v.lkOwn = 0; v.lkSum = 0; if (v.conn.open) try { v.conn.send({ t: 'likes', n: 0, add: 0, mine: 0, reset: 1 }); } catch (_) {} });
+    watchersSend(); liveWhoUI();
+    toast('ハートの数を0にしました');
+  });
+}
 let likeAddPending = 0, likeBcTimer = 0;
 function likeRecv(v, n) {
   n = Math.floor(+n) || 0; if (n <= 0) return;
   n = Math.min(n, 300);                                // 1人の数に上限はない。1回の知らせで300個を超える数は、指では叩けないので打ち切る
   v.lkOwn = (v.lkOwn || 0) + n; v.lkSum = (v.lkSum || 0) + n;
   live.likes += n; likeAddPending += n;
+  live.likeBy = live.likeBy || {}; live.likeBy[likeWho(v)] = likeOf(v) + n;
+  likeSave();
   likeCountUI(live.likes); likeFloat(n);
   if (!likeBcTimer) likeBcTimer = setTimeout(likeBroadcast, 500);
 }
 function likeBroadcast() {
   likeBcTimer = 0;
+  watchersSend(); liveWhoUI();                          // 「見ている人」の一覧のハートの数も更新する
   const add = likeAddPending; likeAddPending = 0;
   live.viewers.forEach(v => {                          // 自分の分は自分の画面でもう出しているので、ほかの人の分だけ浮かべる
     const others = Math.max(0, add - (v.lkOwn || 0)); v.lkOwn = 0;
@@ -2979,10 +3116,12 @@ function likeBroadcast() {
 }
 /* 視聴者：ダブルタップでハート、受け取った合計を出す */
 /* 視聴者の画面の数＝配信者が数えた合計＋自分が送ったのにまだ数えられていない分＋まだ送っていない分。
-   （以前は送ったあと配信者の返事が来るまで数が戻ってしまい、配信者のページが古いと「1」のままだった） */
-let likeShown = 0, likeQueue = 0, likeSendTimer = 0, likeSent = 0, likeAck = 0;
-const likeMineUI = () => likeCountUI(likeShown + Math.max(0, likeSent - likeAck) + likeQueue);
+   （以前は送ったあと配信者の返事が来るまで数が戻ってしまい、配信者のページが古いと「1」のままだった）
+   さらに、つなぎ直したときと配信者が0に戻したとき以外は、出している数を小さくしない（返事の行き違いで戻って見えないように）。 */
+let likeShown = 0, likeQueue = 0, likeSendTimer = 0, likeSent = 0, likeAck = 0, likeFloor = 0;
+const likeMineUI = () => { likeFloor = Math.max(likeFloor, likeShown + Math.max(0, likeSent - likeAck) + likeQueue); likeCountUI(likeFloor); };
 function viewerLikes(msg) {
+  if (msg.reset) likeFloor = 0;
   likeShown = Math.max(0, Math.floor(+msg.n) || 0);
   likeAck = Math.max(0, Math.floor(+msg.mine) || 0);
   likeMineUI();
@@ -3015,17 +3154,18 @@ if (WATCH) {
 
 /* ---------- 視聴者数と、見ている人 ----------
    配信者は、パスワードが合った視聴者の人数と名前（コメントの名前。まだなければ「名前なし」）を全員に送る。 */
-const watcherNames = () => [...live.viewers.values()].map(v => v.name || '名前なし');
+const watcherNames = () => [...live.viewers.values()].map(v => (v.name || '名前なし') + (likeOf(v) ? ` ❤️${likeFmt(likeOf(v))}` : ''));
+function liveWhoUI() { const el = $('#liveWho'); if (el) el.textContent = live.viewers.size ? '見ている人：' + watcherNames().join('、') : ''; }
 let watchersLast = '';
 function watchersSend() {
   if (!live.peer || live.state === 'off') { watchersLast = ''; return; }
   const list = [...live.viewers.values()];
-  const key = JSON.stringify(list.map(v => [v.vid, v.name]));
+  const key = JSON.stringify(list.map(v => [v.vid, v.name, likeOf(v)]));
   if (key === watchersLast) return;
   watchersLast = key;
   list.forEach(v => {                                  // 自分がどれかわかるように、相手ごとに印をつけて送る
     if (!v.conn.open) return;
-    try { v.conn.send({ t: 'viewers', n: list.length, host: S.live.hname || '', list: list.map(x => ({ name: x.name || '名前なし', me: x === v })) }); } catch (_) {}
+    try { v.conn.send({ t: 'viewers', n: list.length, host: S.live.hname || '', list: list.map(x => ({ name: x.name || '名前なし', me: x === v, likes: likeOf(x) })) }); } catch (_) {}
   });
 }
 function viewerWatchers(msg) {
@@ -3035,7 +3175,8 @@ function viewerWatchers(msg) {
   const h = document.createElement('div'); h.className = 'wh'; h.textContent = `見ている人（${n}人）`; box.appendChild(h);
   if (msg.host) { const d = document.createElement('div'); d.className = 'host'; d.textContent = `🎙 ${clip(msg.host, 20)}（配信中）`; box.appendChild(d); }
   (Array.isArray(msg.list) ? msg.list : []).slice(0, 10).forEach(x => {
-    const d = document.createElement('div'); d.textContent = '👤 ' + clip(x && x.name, 20) + (x && x.me ? '（あなた）' : '');
+    const lk = Math.max(0, Math.floor(+(x && x.likes)) || 0);
+    const d = document.createElement('div'); d.textContent = '👤 ' + clip(x && x.name, 20) + (x && x.me ? '（あなた）' : '') + (lk ? `  ❤️ ${likeFmt(lk)}` : '');
     if (x && x.me) d.className = 'me';
     box.appendChild(d);
   });
@@ -3104,10 +3245,87 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('pagehide', kbClose);
 window.addEventListener('blur', kbClose);
 
+/* ---------- 投稿用ページ（iPad など）：撮る・選ぶ・貼る・落とすで、配信中の端末にノートを送る ---------- */
+function startPoster() {
+  document.body.classList.add('poster');
+  document.title = 'ノートを送る｜勉強生配信';
+  const st = (t, c) => { const e = $('#postStatus'); e.textContent = t; e.className = 'pst' + (c ? ' ' + c : ''); };
+  const P = { peer: null, conn: null, ok: false, dead: false, retry: 0, q: [], busy: false };
+  const items = new Map();                             // ref → { el, buf }
+  const mark = (ref, cls, text) => { const it = items.get(ref); if (!it) return; it.el.className = 'pi ' + cls; it.el.querySelector('.s').textContent = text; };
+  const pump = () => {                                 // つながっていれば、待っている写真を順に送る
+    if (!P.ok || !P.conn || !P.conn.open) return;
+    while (P.q.length) {
+      const ref = P.q.shift(), it = items.get(ref); if (!it) continue;
+      try { P.conn.send({ t: 'notepost', ref, buf: it.buf }); mark(ref, '', '送信中…'); it.sent = true; }
+      catch (_) { P.q.unshift(ref); return; }
+    }
+  };
+  const tryConn = () => {
+    clearTimeout(P.retry);
+    if (P.dead || !P.peer || P.peer.destroyed) return;
+    if (P.peer.disconnected) { P.retry = setTimeout(tryConn, 3000); return; }
+    if (P.conn) { const o = P.conn; P.conn = null; try { o.close(); } catch (_) {} }
+    P.ok = false;
+    const c = P.peer.connect(POST.id, { reliable: true }); P.conn = c;
+    c.on('open', () => c.send({ t: 'hello', post: POST.key }));
+    c.on('data', m => {
+      if (!m || !m.t) return;
+      if (m.t === 'postok') {
+        P.ok = true; st('配信につながりました。撮るか選ぶと、すぐ配信に届きます', 'ok');
+        items.forEach((it, ref) => { if (it.sent && !it.done && !P.q.includes(ref)) P.q.push(ref); });   // 届いたか分からないものは送り直す
+        pump();
+      }
+      if (m.t === 'badpost') { P.dead = true; st('このリンクは使えません。\n配信者の「投稿用のリンク」が新しくなっていないか確かめてください', 'bad'); try { c.close(); } catch (_) {} }
+      if (m.t === 'noteok') { const it = items.get(m.ref); if (it) it.done = true; mark(m.ref, 'ok', '✓ 届きました'); }
+      if (m.t === 'noteng') { const it = items.get(m.ref); if (it) it.done = true; mark(m.ref, 'ng', m.why === 'full' ? 'ノートがいっぱいです' : '送れませんでした'); }
+    });
+    c.on('close', () => { if (P.conn !== c || P.dead) return; P.ok = false; st('配信との接続が切れました。つなぎ直しています…'); P.retry = setTimeout(tryConn, 3000); });
+  };
+  const connect = () => {
+    const peer = new Peer(PEER_OPTS); P.peer = peer;
+    peer.on('open', tryConn);
+    peer.on('disconnected', () => setTimeout(() => { if (P.peer === peer && !peer.destroyed && peer.disconnected) peer.reconnect(); }, 2000));
+    peer.on('error', e => {
+      if (P.dead) return;
+      if (e.type === 'peer-unavailable') { P.ok = false; st('配信を待っています…\n配信が始まると自動でつながります（写真は先に選んでおけます）'); P.retry = setTimeout(tryConn, 3000); }
+      else if (/network|server-error|socket/.test(e.type)) { st('待ち合わせサーバーにつながりません。つなぎ直しています…'); setTimeout(() => { if (P.peer !== peer) return; if (peer.destroyed) connect(); else if (peer.disconnected) peer.reconnect(); }, 5000); }
+    });
+  };
+  setInterval(() => { if (P.conn && P.conn.open) try { P.conn.send({ t: 'ping' }); } catch (_) {} }, 3000);
+  setInterval(() => { if (!P.dead && P.peer && P.peer.destroyed) connect(); }, 5000);
+  const add = async files => {
+    files = [...files].filter(f => f && /^image\//.test(f.type || 'image/'));
+    if (!files.length) return;
+    if (P.dead) { toast('このリンクは使えません'); return; }
+    for (const f of files) {
+      const ref = Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+      const el = document.createElement('div'); el.className = 'pi'; el.innerHTML = '<img alt=""><div class="s">準備中…</div>';
+      $('#postList').prepend(el);
+      try {
+        const { buf } = await shrinkImage(f);
+        el.querySelector('img').src = URL.createObjectURL(new Blob([buf], { type: 'image/jpeg' }));
+        items.set(ref, { el, buf });
+        P.q.push(ref);
+        mark(ref, '', P.ok ? '送信中…' : 'つながったら送ります');
+      } catch (_) { el.className = 'pi ng'; el.querySelector('.s').textContent = '読み込めませんでした'; }
+    }
+    pump();
+  };
+  ['postCam', 'postPick'].forEach(id => $('#' + id).addEventListener('change', e => { add(e.target.files); e.target.value = ''; }));
+  document.addEventListener('paste', e => { const fs = [...(e.clipboardData && e.clipboardData.files || [])]; if (fs.length) { e.preventDefault(); add(fs); } });
+  document.addEventListener('dragover', e => { e.preventDefault(); document.body.classList.add('dragover'); });
+  document.addEventListener('dragleave', e => { if (!e.relatedTarget) document.body.classList.remove('dragover'); });
+  document.addEventListener('drop', e => { e.preventDefault(); document.body.classList.remove('dragover'); add(e.dataTransfer ? e.dataTransfer.files : []); });
+  if (typeof Peer !== 'function') { st('配信の部品を読み込めませんでした。ページを開き直してください', 'bad'); return; }
+  connect();
+}
+
 /* ---------- 起動 ---------- */
 applyStyle(); applyVideo(); render();
 keepAwake();
 if (WATCH) startViewer();
+else if (POST) startPoster();
 else {
   applyGuides(); syncUI();
   initImages();

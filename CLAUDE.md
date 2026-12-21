@@ -15,7 +15,7 @@ iPhoneのSafariでこのページを開き、LINEの「画面シェア」で流�
 - main への反映（公開）はユーザーの許可を待たなくてよい（2026-12-21 にユーザーが許可）。テストが全部通ったら作業ブランチと main に push し、反映したことをあとで伝える
 - 変更したら `dev/tests` のテストを実行してから push する
   - 起動：リポジトリ直下で `python3 -m http.server 8765`
-  - 実行：`python3 dev/tests/test_page.py` / `test_eta.py` / `test_tap.py` / `test_guides.py` / `test_zoom.py` / `test_text.py` / `test_live.py` / `test_chat.py` / `test_audio.py` / `test_viewer_msg.py` / `test_dup.py` / `test_reconnect.py` / `test_remember.py` / `test_notes.py` / `test_gift.py` / `test_pip.py` / `test_orient.py` / `test_watchers.py` / `test_keyboard.py` / `test_likes.py` / `test_calendar.py`（Playwright と Chrome の仮カメラを使う）
+  - 実行：`python3 dev/tests/test_page.py` / `test_eta.py` / `test_tap.py` / `test_guides.py` / `test_zoom.py` / `test_text.py` / `test_live.py` / `test_chat.py` / `test_audio.py` / `test_viewer_msg.py` / `test_dup.py` / `test_reconnect.py` / `test_remember.py` / `test_notes.py` / `test_gift.py` / `test_pip.py` / `test_orient.py` / `test_watchers.py` / `test_keyboard.py` / `test_likes.py` / `test_post.py` / `test_calendar.py`（Playwright と Chrome の仮カメラを使う）
 
 ## 実装済みの機能
 - カメラ：外カメラ／内カメラ・レンズの切り替え、反転、ズーム、表示の合わせ方。LINEから戻ったときにカメラが止まっていたら自動で再起動
@@ -102,6 +102,12 @@ iPhoneのSafariでこのページを開き、LINEの「画面シェア」で流�
   - 表示：視聴者は右上（小さい画面ボタンの下）に「❤️ 数」、配信者は左上の LIVE の横。1万以上は「1.2万」
   - `test_likes.py` で確認、実機は未確認（iPhone でダブルタップの拡大防止とぶつからないかを含む）
   - 実機で「どれだけ送っても1個としか数えられない」報告あり（2026-12-21）。原因：視聴者の画面の数は「配信者から届いた合計＋まだ送っていない分」で、送った直後は配信者の返事が来るまで数が戻っていた。配信者のページが古い（読み込み直す前）と返事が来ないので「1」のままになる。修正：配信者はその視聴者から数えた分（`mine`）も返し、視聴者は「合計＋送ったのにまだ数えられていない分＋まだ送っていない分」を出す。ハートでは配信者の画面で音もお知らせのカードも出さない（ユーザーの希望）。`test_likes.py` で元のコードの失敗（14→6 に戻る）と修正を確認
+  - 2026-12-21：ハートがまだ戻ることがある報告。配信者のページが読み込み直されたり（iPhone は裏に回ったタブを読み込み直すことがある）配信を始め直したりすると、合計が0から数え直しになっていた。合計と1人ずつの数を配信者の端末に残し（localStorage `hct-likes-v1` {id, n, at, by}）、同じ視聴用リンクで6時間以内なら続きから。配信画面の「ハートの数を0にする」で全員0に戻せる。視聴者の画面は、つなぎ直したときと0に戻されたとき以外は数を小さくしない
+  - 「見ている人」の一覧（視聴者）と配信画面の「見ている人」に、1人ずつ送ったハートの数を出す（スマホごとの番号 `hct-vid-v1` で数える）。`test_likes.py` で確認
+- 2026-12-21：iPad など別の端末からノートを送る（投稿用リンク）。配信画面の「勉強の軌跡（ノート）」→「📲 iPad など別の端末から投稿する」のリンク（`#post=配信の番号.合言葉`）を iPad で開くと、ノートを送るだけの画面になる（撮って送る・写真を選んで送る・ドラッグして落とす・⌘V で貼り付け）。iPad で 1600px の JPEG に縮めて送り、配信者の端末が保存して視聴者に配る（配信者が ✍️ で投稿したのと同じ扱い）
+  - 合言葉は配信者の端末だけに置く（localStorage `hct-postkey-v1`。ページのプログラムには書かない）。視聴パスワードとは別で、リンクを知っている人は投稿できるので配信者だけで使う。「新しいリンクにする」で前のリンクは使えなくなる。視聴用リンクを新しくしても変わる
+  - 配信していないときに開くと待っていて、選んだ写真は、つながったときにまとめて送る。投稿用の端末は視聴者の数に入れない。配信画面に「投稿用の端末がつながっています」と出る
+  - `test_post.py` で確認、実機は未確認（iPad の Safari で撮る・選ぶ・ドラッグが動くか、スクショを選ぶ手間がどれくらいか）
 ## まだ確認できていないこと（実機テストが必要）
 - iPhoneのSafariでカメラを使いながら、LINEの画面シェアをする組み合わせ。LINEが裏に回ったときにSafariがカメラを使えるか、通話の音声に影響しないか
 - 実機でのタップ修正の効き具合

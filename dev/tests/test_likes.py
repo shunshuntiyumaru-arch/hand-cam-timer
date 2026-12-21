@@ -94,6 +94,37 @@ async def main():
         cc, c3 = await viewer()
         check("late joiner sees total", await wait_for(c3, VN + f" === '{h}'", 5000), await c3.evaluate(VN))
 
+        # 「見ている人」で、誰がどれだけ送ったか見られる（配信者の配信画面にも出る）
+        await c3.click("#watchers")
+        check("watchers list shows each person's hearts", await wait_for(c3, "document.getElementById('watchList').textContent.includes('❤️ 65')", 5000), await c3.text_content("#watchList"))
+        await a.click("#watchers")
+        check("sender sees own hearts", "（あなた）  ❤️ 65" in await a.text_content("#watchList"), await a.text_content("#watchList"))
+        await a.mouse.click(200, 700)
+        check("host panel shows hearts per person", "❤️65" in await host.text_content("#liveWho"), await host.text_content("#liveWho"))
+        await c3.screenshot(path=f"{SHOTS}/lk2-watchlist.png")
+
+        # 配信を止めて始め直しても（iPhone がページを読み込み直したときも同じ）、続きから数える
+        host.on("dialog", lambda d: asyncio.ensure_future(d.accept()))
+        await host.evaluate("document.getElementById('gear').click()"); await host.click("#liveBtn")
+        await host.click("#liveStop"); await host.wait_for_timeout(1500)
+        await host.click("#liveStart")
+        await wait_for(host, "document.getElementById('liveStatus').textContent === '配信中'")
+        check("host restart keeps total", await host.evaluate(HN) == h, await host.evaluate(HN))
+        check("viewer after reconnect keeps total", await wait_for(c3, "document.body.classList.contains('synced') && " + VN + f" === '{h}'", 20000), await c3.evaluate(VN))
+        await host.click("#liveStop"); await host.wait_for_timeout(1000)
+        await host.reload(); await host.wait_for_timeout(1500)
+        if not await host.evaluate("document.body.classList.contains('edit')"):
+            await host.evaluate("document.getElementById('gear').click()")
+        await host.click("#liveBtn"); await host.click("#liveStart")
+        await wait_for(host, "document.getElementById('liveStatus').textContent === '配信中'")
+        check("host reload keeps total", await host.evaluate(HN) == h, await host.evaluate(HN))
+        await wait_for(c3, "document.body.classList.contains('synced')", 20000)
+        # 「ハートの数を0にする」で全員0に
+        await host.click("#likeReset")
+        check("reset: host 0", await wait_for(host, HN + " === '0'", 3000))
+        check("reset: viewer 0", await wait_for(c3, VN + " === '0'", 8000), await c3.evaluate(VN))
+        check("reset: per-person hearts cleared", "❤️" not in await host.text_content("#liveWho"), await host.text_content("#liveWho"))
+
         check("no page errors", not errs, errs)
         await b.close()
     if proc: proc.terminate()

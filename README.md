@@ -17,7 +17,8 @@ iPhoneのSafariで開いて使います。
 - 視聴者は右上の「小さい画面」で、映像と声をピクチャ・イン・ピクチャで見られる（タイマーなどは出ない）
 - コメントは消えずに残り（60件まで）、あとから入った人にも出る。「コメントを非表示」で自分の画面だけ隠せる
 - 視聴者の画面は配信者の縦横に合わせる。左上に視聴者数、押すと見ている人の名前
-- 視聴者は画面をダブルタップするとハートを送れる（TikTok 風）。ハートの合計は配信者と全員の画面に出る
+- 視聴者は画面をダブルタップするとハートを送れる（TikTok 風）。ハートの合計は配信者と全員の画面に出る。「見ている人」で誰が何個送ったかも見られる
+- iPad など別の端末から、投稿用リンクを開いて撮る・選ぶだけで、配信中の端末にノートを送れる
 - 配信者には、視聴者のコメント・応援・ギフトを画面の上の大きなカード・ふちの光・音で知らせる
 - 勉強の軌跡：直接配信中、画面の ✍️ からノートの写真を投稿すると、視聴者は「勉強の軌跡W」でノートだけを一覧・拡大して見られる
 - 設定画面の説明文（ガイド。「LINEで配信する手順」も含む）は右端の×で1つずつ消せる。「使い方」の「証拠隠滅」でまとめて消せて、「元に戻す」で全部戻る
@@ -32,7 +33,7 @@ iPhoneのSafariで開いて使います。
 - 本体は `index.html` 1ファイル（HTML/CSS/JS）。GitHub Pages（main / root）で公開
 - 保存先：localStorage `hct-settings-v1`（設定。テキストボックスは `texts` に保存。消したガイドは `ui.hiddenGuides` に `data-guide` の名前で保存）, `hct-timer-v1`（タイマー状態）, `hct-counter-v1`（問題数 `n`=今何問目、`marks`=各問を解き終えた時点のタイマー経過ms、`doneAt`）／画像は IndexedDB `hand-cam-timer`
 - 終了予定：平均ペース＝最後に解き終えた時点の経過時間÷解いた問題数。残り時間＝ペース×(残り問題数−1)＋max(0, ペース−今の問題にかけた時間)
-- テスト（Playwright＋Chrome の仮カメラ）：リポジトリ直下で `python3 -m http.server 8765` を起動し、`python3 dev/tests/test_page.py` / `test_eta.py` / `test_tap.py` / `test_guides.py` / `test_zoom.py` / `test_text.py` / `test_live.py` / `test_calendar.py` / `test_chat.py` / `test_audio.py` / `test_viewer_msg.py` / `test_dup.py` / `test_reconnect.py` / `test_remember.py` / `test_notes.py` / `test_gift.py` / `test_pip.py` / `test_orient.py` / `test_watchers.py` / `test_keyboard.py` / `test_likes.py`
+- テスト（Playwright＋Chrome の仮カメラ）：リポジトリ直下で `python3 -m http.server 8765` を起動し、`python3 dev/tests/test_page.py` / `test_eta.py` / `test_tap.py` / `test_guides.py` / `test_zoom.py` / `test_text.py` / `test_live.py` / `test_calendar.py` / `test_chat.py` / `test_audio.py` / `test_viewer_msg.py` / `test_dup.py` / `test_reconnect.py` / `test_remember.py` / `test_notes.py` / `test_gift.py` / `test_pip.py` / `test_orient.py` / `test_watchers.py` / `test_keyboard.py` / `test_likes.py` / `test_post.py`
   - `test_tap.py` は指のブレ・長めのタップ・端のタップ・2連続タップ・長押しを実際のタッチ操作で再現
   - `test_live.py` は手元に PeerJS の待ち合わせサーバーが要る（起動していなければ `npx --yes peer@1.0.2 --port 9000 --host 127.0.0.1` で自動起動）
   - `test_chat.py` はコメント（配信者のコメントの見分け・なりすまし防止を含む）と PayPay 応援（配信1人＋視聴2人。待ち合わせサーバーは `test_live.py` と同じ）
@@ -42,7 +43,7 @@ iPhoneのSafariで開いて使います。
   - `test_remember.py` は視聴者のパスワードを覚えておくこと（開き直すと入力なしでつながる。配信者が変えたら入力欄に戻る）
   - `test_notes.py` は勉強の軌跡（投稿・視聴者の一覧と拡大・削除・あとから入った視聴者・パスワード違いには届かない・読み込み直しても残る）
   - `test_gift.py` はギフト（受け取り済みでコインが届く・贈ると全員に演出・連続で ×3・足りないときは配信者が断る・読み込み直しても残る・外すと戻る）
-  - `test_orient.py` は縦横（横の配信者を縦の視聴者が見る・回す・配信者が縦にする）、`test_watchers.py` は視聴者数と名前の一覧、`test_likes.py` はハート（ダブルタップで出る・1回では出ない・続けて叩くと増える・ボタンの上では出ない・1人で何個でも送れて全員の数がそろう・あとから入った人にも届く）。配信者・視聴者がキーボードを出しても枠が細長くならないことも確かめる
+  - `test_orient.py` は縦横（横の配信者を縦の視聴者が見る・回す・配信者が縦にする）、`test_watchers.py` は視聴者数と名前の一覧、`test_likes.py` はハート（ダブルタップで出る・1回では出ない・続けて叩くと増える・ボタンの上では出ない・1人で何個でも送れて全員の数がそろう・数が戻らない・始め直しても続きから・1人ずつの数・0に戻す）、`test_post.py` は iPad からの投稿（配信前に選んで待つ・届く・視聴者に配られる・視聴者に数えない・合言葉違い・新しいリンク・あとから入った人にも届く）。配信者・視聴者がキーボードを出しても枠が細長くならないことも確かめる
   - `test_audio.py` は配信の声（声が映像より後に届く場合・音ありの自動再生が断られる場合・配信中にマイクが止まる場合。待ち合わせサーバーは `test_live.py` と同じ）
   - `test_calendar.py` は Firebase エミュレーターが要る（起動していなければ `npx --yes firebase-tools@14 emulators:start --only auth,firestore --project demo-hct --config dev/firebase/firebase.json` で自動起動。Java 21 以上）
 - 予定：Firestore `calendars/{calId}`（calId＝視聴用リンクの番号＋視聴パスワードのハッシュ）と `owners/{uid}`。ルールは `dev/firebase/firestore.rules`。`?fb=emu` でエミュレーターを使う
