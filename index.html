@@ -135,7 +135,7 @@ body.viewer #chat{bottom:calc(70px + env(safe-area-inset-bottom));pointer-events
 body.chathide #chat{display:none}
 #chatHide{position:fixed;left:calc(10px + env(safe-area-inset-left));top:calc(10px + env(safe-area-inset-top));z-index:42;display:none;
   align-items:center;gap:6px;padding:7px 12px;border-radius:999px;border:1px solid rgba(255,255,255,.22);background:rgba(0,0,0,.55);color:#fff;
-  font:inherit;font-size:12px;font-weight:700}
+  font:inherit;font-size:12px;font-weight:700;white-space:nowrap;width:max-content}
 body.viewer.chaton #chatHide{display:flex}
 body.onair:not(.viewer):not(.edit) #chatHide{display:flex;top:calc(44px + env(safe-area-inset-top))}
 #chatHide .cnt{background:#ff3b5c;border-radius:999px;padding:0 6px;font-size:11px;line-height:17px}
@@ -917,12 +917,42 @@ function relayout() {
   S.texts.forEach(m => applyText(m));
 }
 window.addEventListener('resize', relayout);
-let viewSent = '';
+/* 画面の大きさ。キーボードが出ている間は、iPhone では高さが小さく報告されることがあるので使わない
+   （配信者がコメントを打つと、視聴者の枠が細長い帯になってしまっていた） */
+const vpW = () => document.documentElement.clientWidth || innerWidth;
+const vpH = () => document.documentElement.clientHeight || innerHeight;
+function typing() {
+  const a = document.activeElement;
+  return !!a && (a.tagName === 'TEXTAREA' || a.isContentEditable ||
+    (a.tagName === 'INPUT' && !/^(checkbox|radio|range|button|submit|file|color)$/.test(a.type)));
+}
+let hostView = null, viewSent = '';
+function hostViewNow() {
+  const w = vpW(), h = vpH();
+  if (typing() && hostView) {
+    if (Math.abs(hostView.w - w) < 2) return hostView;                    // 同じ向きのまま：キーボードの分を無視
+    return { w, h: hostView.w };                                         // キーボードを出したまま回した：前の幅と高さを入れ替える
+  }
+  return { w, h };
+}
+function hostViewUpd() {
+  if (WATCH) return;
+  const v = hostViewNow(), r = v.w / v.h;
+  if (r > 3 || r < 1 / 3) return;                                        // ありえない細長さは送らない
+  hostView = v;
+  const k = v.w + 'x' + v.h;
+  if (k !== viewSent) { viewSent = k; setTimeout(liveDirty, 300); }
+}
+let fitTimer = 0;
+const refit = () => { clearTimeout(fitTimer); fitTimer = setTimeout(() => (WATCH ? viewerFit() : hostViewUpd()), 400); };
 window.addEventListener('resize', () => {                // 配信者が縦横を変えたら、視聴者の画面も合わせる
   if (WATCH) { viewerFit(); return; }
-  const k = innerWidth + 'x' + innerHeight;
-  if (k !== viewSent) { viewSent = k; setTimeout(liveDirty, 300); }
+  hostViewUpd();
 });
+document.addEventListener('focusout', refit);            // キーボードを閉じたあとで測り直す
+if (window.visualViewport) visualViewport.addEventListener('resize', refit);
+window.addEventListener('orientationchange', refit);
+if (WATCH) setInterval(viewerFit, 1500);                 // 取りこぼしても、すぐに真ん中へ戻す
 /* 視聴者：配信者の画面と同じ縦横の比率の枠に、映像・タイマー・問題数などを描く（縦か横かは配信者が決める） */
 let viewerView = null;
 function viewerFit() {
@@ -930,7 +960,8 @@ function viewerFit() {
   if (!viewerView || !document.body.classList.contains('synced')) {
     ['left', 'top', 'width', 'height', 'inset'].forEach(k => st.removeProperty(k)); st.removeProperty('--u'); return;
   }
-  const ar = viewerView.w / viewerView.h, W = innerWidth, H = innerHeight;
+  if (typing() && stage.style.width) return;           // キーボードが出ている間は動かさない
+  const ar = viewerView.w / viewerView.h, W = vpW(), H = vpH();
   let w = W, h = W / ar; if (h > H) { h = H; w = H * ar; }
   st.inset = 'auto'; st.left = Math.round((W - w) / 2) + 'px'; st.top = Math.round((H - h) / 2) + 'px';
   st.width = Math.round(w) + 'px'; st.height = Math.round(h) + 'px';
@@ -1567,7 +1598,7 @@ function watchUrl() {
 }
 function liveSnapshot() {
   const { style, timer, counter, cam, texts, images } = S;
-  return { t: 'state', now: Date.now(), S: { style, timer, counter, cam, texts, images }, T, C, view: { w: innerWidth, h: innerHeight } };
+  return { t: 'state', now: Date.now(), S: { style, timer, counter, cam, texts, images }, T, C, view: hostView || hostViewNow() };
 }
 let liveSendTimer = 0;
 function liveDirty() {                                 // 設定が変わったら少しまとめてから送る
@@ -2683,14 +2714,14 @@ if (!WATCH) {
    視聴者がギフトを選ぶと配信者が残りを確かめて引き、全員の画面に演出を出す。 */
 const COINKEY = 'hct-coins-v1', VIDKEY = 'hct-vid-v1';
 const GIFTS = [
-  { id: 'rose', e: '🌹', name: 'バラ', cost: 10 },
-  { id: 'pencil', e: '✏️', name: 'えんぴつ', cost: 30 },
-  { id: 'onigiri', e: '🍙', name: 'おにぎり', cost: 50 },
-  { id: 'coffee', e: '☕', name: 'コーヒー', cost: 100 },
-  { id: 'fire', e: '🔥', name: 'やる気の炎', cost: 300, fx: ['🔥', '✨'] },
-  { id: 'fireworks', e: '🎆', name: '花火', cost: 500, fx: ['🎆', '🎇', '✨'] },
-  { id: 'rocket', e: '🚀', name: 'ロケット', cost: 1000, fx: ['⭐', '✨', '💫'] },
-  { id: 'crown', e: '👑', name: '王冠', cost: 3000, fx: ['👑', '💰', '🪙', '✨'] },
+  { id: 'rose', e: '🌹', name: 'バラ', cost: 1 },
+  { id: 'pencil', e: '✏️', name: 'えんぴつ', cost: 3 },
+  { id: 'onigiri', e: '🍙', name: 'おにぎり', cost: 5 },
+  { id: 'coffee', e: '☕', name: 'コーヒー', cost: 10 },
+  { id: 'fire', e: '🔥', name: 'やる気の炎', cost: 100, fx: ['🔥', '✨'] },
+  { id: 'fireworks', e: '🎆', name: '花火', cost: 150, fx: ['🎆', '🎇', '✨'] },
+  { id: 'rocket', e: '🚀', name: 'ロケット', cost: 200, fx: ['⭐', '✨', '💫'] },
+  { id: 'crown', e: '👑', name: '王冠', cost: 500, fx: ['👑', '💰', '🪙', '✨'] },
 ];
 function myVid() {
   let v = localStorage.getItem(VIDKEY) || '';
@@ -2784,7 +2815,7 @@ function giftFx(g, name) {
       { duration: ms, delay: delay || 0, easing: 'cubic-bezier(.2,.7,.3,1)', fill: 'both' });
     a.onfinish = () => p.remove();
   };
-  if (g.cost < 100) {                                  // 小さいギフト：右下からふわふわ上がる
+  if (g.cost < 10) {                                  // 小さいギフト：右下からふわふわ上がる
     for (let i = 0; i < 6; i++) {
       const x0 = W - rnd(70, 130), y0 = H - rnd(150, 190), dx = rnd(-90, 20);
       part(g.e, rnd(30, 46), x0, y0, [[0, 0, .4, 0], [dx * .3, -H * .15, 1, 1], [dx, -H * .5, 1.1, 0, rnd(-30, 30)]], rnd(2200, 3000), i * 140);
@@ -2793,13 +2824,13 @@ function giftFx(g, name) {
   }
   const big = document.createElement('div'); big.className = 'big'; big.textContent = g.e; fx.appendChild(big);
   const cap = document.createElement('div'); cap.className = 'cap'; cap.textContent = `${name} が ${g.name}！`; fx.appendChild(cap);
-  const hold = g.cost >= 500 ? 3600 : 2400;
+  const hold = g.cost >= 150 ? 3600 : 2400;
   big.animate([{ transform: 'translate(-50%,-50%) scale(.2)', opacity: 0 }, { transform: 'translate(-50%,-50%) scale(1.15)', opacity: 1, offset: .15 },
     { transform: 'translate(-50%,-50%) scale(1)', opacity: 1, offset: .25 }, { transform: 'translate(-50%,-50%) scale(1.04)', opacity: 1, offset: .85 },
     { transform: 'translate(-50%,-62%) scale(.9)', opacity: 0 }], { duration: hold, easing: 'ease-out', fill: 'both' }).onfinish = () => big.remove();
   cap.animate([{ opacity: 0 }, { opacity: 1, offset: .15 }, { opacity: 1, offset: .85 }, { opacity: 0 }], { duration: hold, fill: 'both' }).onfinish = () => cap.remove();
   const fxs = g.fx || [g.e];
-  if (g.cost < 500) {                                  // 中くらい：真ん中から飛び散る
+  if (g.cost < 150) {                                  // 中くらい：真ん中から飛び散る
     for (let i = 0; i < 14; i++) {
       const ang = rnd(0, Math.PI * 2), d = rnd(W * .25, W * .55);
       part(fxs[i % fxs.length], rnd(24, 40), W / 2 - 16, H * .42 - 16, [[0, 0, .3, 0], [Math.cos(ang) * d * .7, Math.sin(ang) * d * .7, 1, 1], [Math.cos(ang) * d, Math.sin(ang) * d, .8, 0]], rnd(1400, 2000), 200);
@@ -2813,7 +2844,7 @@ function giftFx(g, name) {
       part(fxs[i % fxs.length], rnd(18, 30), -60 + (W + 200) * t, H * .85 - (H + 100) * t, [[0, 0, .6, 0], [rnd(-30, 30), rnd(10, 60), 1, 1], [rnd(-60, 60), rnd(80, 160), .5, 0]], 1400, 120 + t * 2300);
     }
   }
-  for (let i = 0; i < (g.cost >= 3000 ? 46 : 30); i++) {   // 大きいギフト：画面いっぱいに降ってくる
+  for (let i = 0; i < (g.cost >= 500 ? 46 : 30); i++) {   // 大きいギフト：画面いっぱいに降ってくる
     part(fxs[i % fxs.length], rnd(22, 48), rnd(0, W - 30), -60, [[0, 0, .8, 1], [rnd(-40, 40), H * .5, 1, 1, rnd(-40, 40)], [rnd(-80, 80), H + 80, 1, .2, rnd(-90, 90)]], rnd(2400, 3600), rnd(0, 1600));
   }
   if (g.id === 'fireworks') for (let k = 0; k < 3; k++) {  // 花火：3か所で弾ける
@@ -2844,11 +2875,15 @@ async function pipToggle() {
       else video.webkitSetPresentationMode('inline');
       return;
     }
-    if (video.srcObject && video.srcObject.getAudioTracks().length) { video.muted = false; $('#soundBtn').classList.add('hidden'); }   // ボタンを押したので音も出せる
-    await video.play().catch(() => {});
-    if (video.requestPictureInPicture && document.pictureInPictureEnabled) await video.requestPictureInPicture();
-    else video.webkitSetPresentationMode('picture-in-picture');
-  } catch (e) { toast('小さい画面にできませんでした'); }
+    if (video.srcObject && video.srcObject.getAudioTracks().length) { video.muted = false; soundOk = true; $('#soundBtn').classList.add('hidden'); }   // ボタンを押したので音も出せる
+    video.play().catch(() => {});
+    // タップの直後に呼ぶ（先に play() を待つと、iPhone ではタップの扱いが切れて断られる）。iPhone の Safari は webkit の方式を先に使う
+    if (video.webkitSupportsPresentationMode && video.webkitSupportsPresentationMode('picture-in-picture')) video.webkitSetPresentationMode('picture-in-picture');
+    else await video.requestPictureInPicture();
+  } catch (e) {
+    console.warn('pip', e);
+    toast('小さい画面にできませんでした（このブラウザでは使えないかもしれません）');
+  }
   finally { setTimeout(pipUI, 300); }
 }
 if (WATCH) {

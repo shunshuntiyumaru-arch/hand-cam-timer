@@ -48,6 +48,24 @@ async def main():
         check("timer at the same place and size as host", all(abs(a - c) < 0.02 for a, c in zip(hr, vr)), (hr, vr))
         await v.screenshot(path=f"{SHOTS}/o0-viewer-landscape-host.png")
 
+        # 配信者がコメントを打つ（キーボードで高さが小さくなる）→ 視聴者の枠は細長くならない
+        await host.evaluate("document.getElementById('hostChatBtn').click()"); await host.wait_for_timeout(200)
+        await host.evaluate("document.getElementById('chatText').focus()")
+        await host.set_viewport_size({"width": 844, "height": 140}); await host.wait_for_timeout(1500)
+        st2 = await v.evaluate(STAGE)
+        check("host keyboard: viewer frame unchanged", st2 == st, (st, st2))
+        await host.evaluate("document.activeElement.blur()")
+        await host.set_viewport_size({"width": 844, "height": 390}); await host.wait_for_timeout(1500)
+        check("host keyboard closed: still same", await v.evaluate(STAGE) == st)
+        await host.evaluate("document.getElementById('hostChatBtn').click()")
+        # 視聴者がキーボードを出しても枠は動かず、閉じたら真ん中に戻る
+        await v.evaluate("document.getElementById('chatText').focus()")
+        await v.set_viewport_size({"width": 390, "height": 420}); await v.wait_for_timeout(600)
+        check("viewer keyboard: frame does not move", await v.evaluate(STAGE) == st)
+        await v.evaluate("document.activeElement.blur()")
+        await v.set_viewport_size({"width": 390, "height": 844}); await v.wait_for_timeout(800)
+        check("viewer keyboard closed: centered", await v.evaluate(STAGE) == st)
+
         # 視聴者がスマホを横にすると、枠が大きくなる
         await v.set_viewport_size({"width": 844, "height": 390}); await v.wait_for_timeout(400)
         check("viewer rotated: frame fills", await v.evaluate(STAGE) == [0, 0, 844, 390], await v.evaluate(STAGE))

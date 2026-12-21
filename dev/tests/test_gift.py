@@ -56,23 +56,23 @@ async def main():
         await a.click("#giftClose")
 
         # 応援 → 受け取るまではコインなし → 受け取り済みにするとコインが届く
-        await a.click("#scOpen"); await a.fill("#scAmount", "600"); await a.fill("#scLink", LINK); await a.click("#scSend")
+        await a.click("#scOpen"); await a.fill("#scAmount", "160"); await a.fill("#scLink", LINK); await a.click("#scSend")
         await host.evaluate("document.getElementById('gear').click()"); await host.click("#liveBtn")
         await wait_for(host, "document.querySelectorAll('#scList .scitem').length === 1", 8000)
         check("host: row says coins given on receipt", "受け取るとコインを渡します" in await host.text_content("#scList .scitem"))
         await a.wait_for_timeout(500)
         check("no coins before receipt", await a.evaluate(COIN) == "")
         await host.check("#scList .scitem input")
-        check("viewer gets 600 coins", await wait_for(a, COIN + " === '600'", 8000))
-        check("viewer toast about coins", "600コインをもらいました" in await a.text_content("#toast"))
+        check("viewer gets 160 coins", await wait_for(a, COIN + " === '160'", 8000))
+        check("viewer toast about coins", "160コインをもらいました" in await a.text_content("#toast"))
         check("host: row shows coins given", "渡し済み" in await host.text_content("#scList .scitem"))
-        check("host: coin list", "たろう 600" in await host.text_content("#coinList"))
+        check("host: coin list", "たろう 160" in await host.text_content("#coinList"))
         check("other viewer has no coins", await bb.evaluate(COIN) == "")
 
-        # ギフト：花火（500）を贈る → 全員に演出、残り100
+        # ギフト：花火（150）を贈る → 全員に演出、残り10
         await host.click("#doneBtn")
         await a.click("#giftOpen")
-        check("crown (3000) disabled, fireworks (500) enabled",
+        check("crown (500) disabled, fireworks (150) enabled",
               await a.is_disabled("#giftGrid [data-g=crown]") and not await a.is_disabled("#giftGrid [data-g=fireworks]"))
         await a.screenshot(path=f"{SHOTS}/gf0-sheet.png")
         await a.click("#giftGrid [data-g=fireworks]")
@@ -82,8 +82,8 @@ async def main():
         check("big effect shown", await bb.evaluate("!!document.querySelector('#giftFx .big')"))
         await bb.wait_for_timeout(900)
         await bb.screenshot(path=f"{SHOTS}/gf1-fireworks.png")
-        check("coins left 100", await wait_for(a, COIN + " === '100'", 8000))
-        check("host coin list updated", await wait_for(host, "document.getElementById('coinList').textContent.includes('たろう 100')", 5000))
+        check("coins left 10", await wait_for(a, COIN + " === '10'", 8000))
+        check("host coin list updated", await wait_for(host, "document.getElementById('coinList').textContent.includes('たろう 10')", 5000))
 
         # 小さいギフトを続けて贈ると ×2, ×3 とまとまる
         await a.wait_for_timeout(500)
@@ -91,7 +91,7 @@ async def main():
             await a.click("#giftGrid [data-g=rose]"); await a.wait_for_timeout(350)
         r2 = ROW.format("バラを贈りました")
         check("combo ×3", await wait_for(bb, f"!!{r2} && {r2}.querySelector('.gx').textContent === '×3'", 8000))
-        check("coins left 70", await wait_for(a, COIN + " === '70'", 8000))
+        check("coins left 7", await wait_for(a, COIN + " === '7'", 8000))
         await bb.screenshot(path=f"{SHOTS}/gf2-combo.png")
 
         # コインが足りないギフトは配信者が断る（ボタンを無理に押しても）
@@ -99,12 +99,12 @@ async def main():
         await a.evaluate("document.querySelector('#giftGrid [data-g=coffee]').click()")
         await a.wait_for_timeout(1500)
         check("not enough coins: no coffee banner", not await bb.evaluate(f"!!{ROW.format('コーヒー')}"))
-        check("coins still 70", await a.evaluate(COIN) == "70")
+        check("coins still 7", await a.evaluate(COIN) == "7")
 
         # 読み込み直してもコインは残る（スマホごとの番号で数える）
         await a.reload(); await a.wait_for_timeout(500)
         check("auto-reconnect after reload", await wait_for(a, "!document.getElementById('chatBar').classList.contains('hidden')", 15000))
-        check("coins kept after reload", await wait_for(a, COIN + " === '70'", 8000))
+        check("coins kept after reload", await wait_for(a, COIN + " === '7'", 8000))
 
         # 受け取り済みを外すとコインを戻す（0より下にはしない）
         await host.evaluate("document.getElementById('gear').click()"); await host.click("#liveBtn")
