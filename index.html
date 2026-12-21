@@ -191,7 +191,7 @@ body.edit #chat{display:none}
 body.onair:not(.viewer):not(.edit) #hostChatBtn{display:flex}
 body.hostchat #hostChatBtn{background:#4cc2ff}
 body:not(.viewer) #chatBar{padding-right:calc(76px + env(safe-area-inset-right))}
-body:not(.viewer) #chatBar #chatName,body:not(.viewer) #chatBar #scOpen{display:none}
+body:not(.viewer) #chatBar #scOpen{display:none}
 body.edit:not(.viewer) #chatBar{display:none!important}
 /* ===== 勉強の軌跡（ノートの画像） ===== */
 #noteBtn{position:fixed;right:calc(14px + env(safe-area-inset-right));bottom:calc(76px + env(safe-area-inset-bottom));z-index:50;
@@ -530,6 +530,7 @@ p[data-guide],li[data-guide]{position:relative;padding-right:30px}
       <label class="field">視聴パスワード<span class="gi" data-guide="livepass-who">（見る人に入力してもらう）</span>
         <input type="text" id="inLivePass" maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="例：合言葉">
       </label>
+      <label class="field">コメントで使う名前<input type="text" id="inHostName" maxlength="20" autocomplete="off" placeholder="例：はると"></label>
       <label class="chk"><input type="checkbox" id="chkMic">声も届ける<span class="gi" data-guide="mic-use">（マイクを使う）</span></label>
       <label class="field">視聴用のリンク<input type="text" id="liveUrl" readonly aria-label="視聴用のリンク"></label>
       <div class="row"><button type="button" id="liveShare">リンクを送る</button><button type="button" id="liveCopy">コピー</button></div>
@@ -664,7 +665,7 @@ const DEFAULTS = {
              eta: true, etaFmt: 'eta', paceMode: 'auto', paceMin: 5 },
   cam: { facing: 'environment', deviceId: '', fit: 'cover', zoom: 1, flipX: false, flipY: false },
   ui: { hideGear: false, seenHint: false, hiddenGuides: [] },
-  live: { mic: true, pass: '' },
+  live: { mic: true, pass: '', hname: '' },
   images: [],
   texts: []
 };
@@ -1486,6 +1487,7 @@ function liveUI(state, text) {
   micState();
   $('#chkMic').checked = S.live.mic; $('#chkMic').disabled = state !== 'off';
   if (document.activeElement !== $('#inLivePass')) $('#inLivePass').value = S.live.pass;
+  if (document.activeElement !== $('#inHostName')) $('#inHostName').value = S.live.hname || '';
 }
 async function liveStart() {
   if (live.peer) return;
@@ -1660,6 +1662,7 @@ $('#liveStart').addEventListener('click', liveStart);
 $('#liveStop').addEventListener('click', () => { if (confirm('配信を止めますか？（視聴者の画面は「配信を待っています」になります）')) liveStop(); });
 $('#chkMic').addEventListener('change', e => { S.live.mic = e.target.checked; save(); });
 $('#inLivePass').addEventListener('input', e => { S.live.pass = e.target.value; save(); });
+$('#inHostName').addEventListener('input', e => { S.live.hname = clip(e.target.value, 20); save(); });
 $('#chkMicMute').addEventListener('change', e => { if (live.mic) live.mic.enabled = !e.target.checked; });
 $('#liveCopy').addEventListener('click', async () => {
   try { await navigator.clipboard.writeText(watchUrl()); toast('視聴用のリンクをコピーしました'); }
@@ -2161,7 +2164,8 @@ function liveOnMsg(v, msg) {
   if (v.sent.length >= 5) return;                            // 10秒に5回まで（連打よけ）
   v.sent.push(now);
   let name = clip(msg.name, 20) || '視聴者';
-  if (/^配信者$/.test(name.normalize('NFKC').replace(/\s/g, ''))) name = '配信者（視聴者）';   // 配信者になりすませないように
+  const plain = x => String(x || '').normalize('NFKC').replace(/\s/g, '');
+  if (plain(name) === '配信者' || (S.live.hname && plain(name) === plain(S.live.hname))) name = clip(name, 14) + '（視聴者）';   // 配信者になりすませないように
   const text = clip(msg.text, 100);
   const out = { t: msg.t, id: now.toString(36) + Math.random().toString(36).slice(2, 6), name, text, at: now };
   if (msg.t === 'chat') { if (!text) return; }
@@ -2447,12 +2451,18 @@ $('#noteZoom').addEventListener('click', () => {
 function hostChatUI(on) {
   document.body.classList.toggle('hostchat', on);
   $('#chatBar').classList.toggle('hidden', !on);
-  if (on) $('#chatText').focus();
+  if (!on) return;
+  $('#chatName').value = S.live.hname || '';
+  $('#chatName').classList.toggle('hidden', !!S.live.hname);   // 名前がまだなければ、先に入れてもらう
+  (S.live.hname ? $('#chatText') : $('#chatName')).focus();
 }
 function hostChat() {
   const text = clip($('#chatText').value, 100); if (!text) return;
   if (!live.peer || live.state === 'off') { toast('配信していないので送れません'); return; }
-  const out = { t: 'chat', id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: '配信者', text, at: Date.now(), host: 1 };
+  if (!$('#chatName').classList.contains('hidden')) { S.live.hname = clip($('#chatName').value, 20); save(); }
+  if (!S.live.hname) { $('#chatName').classList.remove('hidden'); $('#chatName').focus(); toast('先に名前を入れてください'); return; }
+  $('#chatName').classList.add('hidden');
+  const out = { t: 'chat', id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: S.live.hname, text, at: Date.now(), host: 1 };
   chatShow(out); liveBroadcast(out);
   $('#chatText').value = '';
 }

@@ -68,13 +68,17 @@ async def main():
         check("host: 💬 shown on the live screen", await host.is_visible("#hostChatBtn"))
         check("host: comment bar hidden until 💬", not await host.is_visible("#chatBar"))
         await host.click("#hostChatBtn")
-        check("host: comment bar opens without name / ¥", await host.is_visible("#chatText") and not await host.is_visible("#chatName") and not await host.is_visible("#scOpen"))
-        await host.fill("#chatText", "みんなありがとう"); await host.press("#chatText", "Enter")
-        hexpr = "[...document.querySelectorAll('#chat .chatmsg.host')].some(m => m.textContent.includes('配信者') && m.textContent.includes('みんなありがとう'))"
+        check("host: comment bar asks for a name first, no ¥", await host.is_visible("#chatName") and not await host.is_visible("#scOpen"))
+        await host.fill("#chatText", "みんなありがとう"); await host.press("#chatText", "Enter"); await host.wait_for_timeout(200)
+        check("host: cannot send without a name", await host.input_value("#chatText") == "みんなありがとう")
+        await host.fill("#chatName", "はると"); await host.press("#chatText", "Enter")
+        hexpr = "[...document.querySelectorAll('#chat .chatmsg.host')].some(m => m.querySelector('.n').textContent === 'はると' && m.textContent.includes('みんなありがとう'))"
         check("host comment shown to host", await wait_for(host, hexpr, 3000))
         check("host comment shown to viewer with host style", await wait_for(a, hexpr, 8000))
         check("host comment shown to other viewer", await wait_for(bb, hexpr, 8000))
         check("viewer comment is not host style", await a.evaluate("[...document.querySelectorAll('#chat .chatmsg')].filter(m => m.textContent.includes('たろう')).every(m => !m.classList.contains('host'))"))
+        check("no 配信者 label on host comment", await a.evaluate("!document.querySelector('#chat .chatmsg.host').textContent.includes('配信者')"))
+        check("host name hidden after sending, saved", not await host.is_visible("#chatName") and await host.evaluate("JSON.parse(localStorage.getItem('hct-settings-v1')).live.hname") == "はると")
         bg = await a.evaluate("getComputedStyle(document.querySelector('#chat .chatmsg.host')).borderTopColor")
         check("host comment has blue border", bg == "rgb(76, 194, 255)", bg)
         # 視聴者が名前を「配信者」にしても、配信者の印はつかない
@@ -85,6 +89,13 @@ async def main():
         await wait_for(bb, f"!!{fake}", 8000)
         check("viewer named 配信者 has no host style", await bb.evaluate(f"!{fake}.classList.contains('host')"))
         check("viewer named 配信者 is renamed", await bb.evaluate(f"{fake}.querySelector('.n').textContent") == "配信者（視聴者）")
+        await a.wait_for_timeout(1600)
+        await a.evaluate("document.getElementById('chatName').classList.remove('hidden')")
+        await a.fill("#chatName", "はると"); await a.fill("#chatText", "なりすまし2"); await a.click("#chatSend")
+        fake2 = "[...document.querySelectorAll('#chat .chatmsg')].find(m => m.textContent.includes('なりすまし2'))"
+        await wait_for(bb, f"!!{fake2}", 8000)
+        check("viewer using host's name is renamed", await bb.evaluate(f"{fake2}.querySelector('.n').textContent") == "はると（視聴者）"
+              and await bb.evaluate(f"!{fake2}.classList.contains('host')"))
         await a.evaluate("document.getElementById('chatName').value = 'たろう'; localStorage.setItem('hct-chatname-v1', 'たろう')")
         await a.wait_for_timeout(300)
         await a.screenshot(path=f"{SHOTS}/c0-viewer-host-comment.png")
