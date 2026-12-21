@@ -57,6 +57,16 @@ async def main():
             u = urlparse(route.request.url); qs = parse_qs(u.query); u = u._replace(path=u.path.replace("/publish", ""))
             mails.append({"topic": unquote(u.path.strip("/")), "title": qs.get("title", [""])[0], "message": qs.get("message", [""])[0], "click": qs.get("click", [""])[0]}); await route.fulfill(status=200, body="OK")
         await ctx.route("https://ntfy.sh/**", mail)
+        tgs = []
+        async def tg(route):
+            from urllib.parse import urlparse, parse_qs
+            u = urlparse(route.request.url); qs = parse_qs(u.query); meth = u.path.rsplit("/", 1)[-1]
+            hd = {"Access-Control-Allow-Origin": "*", "Content-Type": "application/json"}
+            if meth == "getUpdates": body = {"ok": True, "result": [{"update_id": 1, "message": {"chat": {"id": 4242, "first_name": "me"}, "text": "/start"}}]}
+            elif meth == "sendMessage": tgs.append({"chat": qs.get("chat_id", [""])[0], "text": qs.get("text", [""])[0], "url": route.request.url}); body = {"ok": True, "result": {}}
+            else: body = {"ok": False, "description": "unknown"}
+            await route.fulfill(status=200, headers=hd, body=json.dumps(body))
+        await ctx.route("https://api.telegram.org/**", tg)
         await h.goto(URL); await h.wait_for_timeout(1500)
         if not await h.evaluate("document.body.classList.contains('edit')"):
             await h.evaluate("document.getElementById('gear').click()")
@@ -73,7 +83,7 @@ async def main():
         await v.fill("#watchPass", PASS); await v.click("#camStartBtn")
         await wait_for(v, "!document.getElementById('chatBar').classList.contains('hidden')", 15000)
         actx = await b.new_context(viewport={"width": 820, "height": 1180})
-        adm = await actx.new_page(); await actx.route("https://ntfy.sh/**", mail); adm.on("pageerror", lambda e: errs.append("admin: " + str(e)))
+        adm = await actx.new_page(); await actx.route("https://ntfy.sh/**", mail); await actx.route("https://api.telegram.org/**", tg); adm.on("pageerror", lambda e: errs.append("admin: " + str(e)))
         adm.on("dialog", lambda d: asyncio.ensure_future(d.accept()))
         await adm.goto(ADMIN)
         await wait_for(adm, "!document.getElementById('loginBtn').disabled")
@@ -95,6 +105,17 @@ async def main():
         await adm.click("#pushTest"); await adm.wait_for_timeout(800)
         check("admin test push goes to ntfy", len(mails) == 1 and mails[0]["topic"] == topic, mails)
         mails.clear()
+        TOK = "123456789:" + "A" * 35
+        await adm.click("#tgBox summary"); await adm.fill("#tgToken", "bad"); await adm.click("#tgSave")
+        check("telegram: bad token refused", not json.loads(await h.evaluate("localStorage.getItem('hct-push-v1')") or "{}").get("tg"))
+        await adm.fill("#tgToken", TOK); await adm.click("#tgFind")
+        check("telegram: chat id found automatically", await wait_for(adm, "document.getElementById('tgChat').value === '4242'", 4000))
+        await adm.click("#tgSave")
+        check("host receives the telegram settings", await wait_for(h, f"(JSON.parse(localStorage.getItem('hct-push-v1')||'{{}}')).tg && JSON.parse(localStorage.getItem('hct-push-v1')).tg.chat === '4242'", 6000))
+        await adm.click("#tgTest"); await adm.wait_for_timeout(800)
+        check("telegram test goes to the bot", len(tgs) == 1 and tgs[0]["chat"] == "4242" and "テスト" in tgs[0]["text"], tgs)
+        check("admin shows the result", "送りました" in await adm.text_content("#tgState"))
+        tgs.clear()
         check("host settings no longer have push UI", not await h.evaluate("!!document.getElementById('pushTopic')"))
         await v.wait_for_timeout(1700)
         await v.click("#scOpen"); await v.fill("#scName", "たろう"); await v.fill("#scAmount", "500"); await v.fill("#scText", "応援してる"); await v.fill("#scLink", LINK)
@@ -105,6 +126,7 @@ async def main():
         rec = json.loads(await h.evaluate("localStorage.getItem('hct-sc-v1')"))[0]
         check("host keeps no link locally", "link" not in rec and LINK not in await h.evaluate("localStorage.getItem('hct-sc-v1')"))
         check("host list shows no open-link button", await h.evaluate("[...document.querySelectorAll('#scList .recv')].every(a => a.classList.contains('hidden'))"))
+        check("telegram push has name and amount but NOT the link", len(tgs) == 1 and "たろう" in tgs[0]["text"] and "500" in tgs[0]["text"] and "paypay" not in tgs[0]["text"].lower(), tgs)
         check("push has name and amount but NOT the link", len(mails) == 1 and "たろう" in mails[0]["message"] and "500" in mails[0]["message"] and "paypay" not in json.dumps(mails[0]), mails)
 
         check("anonymous cannot read supports", fs_call("GET", "supports", token=None) == 403)

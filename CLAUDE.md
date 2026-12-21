@@ -138,6 +138,7 @@ iPhoneのSafariでこのページを開き、LINEの「画面シェア」で流�
 - 2026-12-21：タイマーの大きさのスライダー（`#rSize`）を「見た目」タブから「タイマー」タブに移した（ID は同じ）
 - 2026-12-21：ntfy の「テスト送信」が iPhone で「Load failed」になった（実機の報告）ため、送り方を変えた。JSON で送ると事前確認（プリフライト）が入るので、`https://ntfy.sh/トピック?title=…&priority=4&tags=…&click=…` に本文だけ text で POST（`mode:'no-cors'`）する形にした（返事は読めないので、送れたかは通知が来るかで確かめる）。`test_support.py` は新しい形で確認、ntfy.sh・実機は未確認
 - 2026-12-21（上の ntfy の送り方をさらに変更）：no-cors の POST は iPhone で「送りました」と出ても ntfy.sh に届かなかった（`/raw?poll=1&since=all` が空）。アドレスを開くだけの GET（`https://ntfy.sh/トピック/publish?message=…`）は実機で通知が届いたので、画像の読み込み（`new Image().src`）としてその形で送る。返事は読めないので、送れたかは通知が来るかで確かめる。`test_support.py` で確認、実機は未確認
+- 2026-12-21（ntfy の続き）：ntfy は、アドレスバーから開く GET は届くのに、ページの中から送ると（POST・fetch の GET・画像・リファラなし・非表示の枠、iPhone でも PC でも）届かなかった（原因は不明）。そこで **Telegram のボットでの通知を追加**（ntfy のコードは残してあり、両方設定すれば両方に送る）。管理サイトの「✈️ 応援が届いたときのスマホ通知（Telegram）」で、@BotFather で作ったボットのトークンを入れ、ボットに /start と送って「チャットIDを自動で入れる」→ 保存 → テスト送信。`api.telegram.org` は fetch で返事を読めるので、失敗の理由が画面に出る。トークンと chat id は管理サイト（localStorage `hct-admtg-v1`）と、`pushcfg` で届いた配信者の端末（`hct-push-v1` の `tg`）にだけ置く（リポジトリには書かない）。配信者の端末は応援が届くと `sendMessage?chat_id=…&text=…` を GET する（名前・金額・メッセージだけ、リンクなし）。`test_support.py` 26/26（Telegram は通信を差し替え）。実機・本物の Telegram は未確認
 ## まだ確認できていないこと（実機テストが必要）
 - iPhoneのSafariでカメラを使いながら、LINEの画面シェアをする組み合わせ。LINEが裏に回ったときにSafariがカメラを使えるか、通話の音声に影響しないか
 - 実機でのタップ修正の効き具合

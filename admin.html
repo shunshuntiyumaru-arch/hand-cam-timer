@@ -34,8 +34,8 @@ h1{font-size:18px;margin:0}
 #sups .sup .r{display:flex;gap:8px;flex-wrap:wrap}#sups .sup a{display:inline-block;padding:8px 14px;border-radius:10px;background:#2a7de1;color:#fff;font-weight:800;text-decoration:none}
 #sups .sup.new{animation:supflash 1s 4}@keyframes supflash{50%{background:#4a3a10}}
 #iceBox{background:#1b2230;border:1px solid #2b3447;border-radius:12px;padding:4px 14px 12px;margin-bottom:12px}#iceBox>summary{cursor:pointer;font-weight:800;padding:10px 0}#iceBox .fld{display:block;margin:8px 0;font-size:13px;color:#9aa4b2}#iceBox input{display:block;width:100%;margin-top:4px;padding:10px;border-radius:8px;border:1px solid #3a455c;background:#10151f;color:#fff;font-size:15px}
-#pushBox{background:#1b2230;border:1px solid #2b3447;border-radius:12px;padding:4px 14px 12px;margin-bottom:12px}#pushBox>summary{cursor:pointer;font-weight:800;padding:10px 0}
-#pushBox .fld{display:block;margin:8px 0;font-size:13px;color:#9aa4b2}#pushBox input{display:block;width:100%;margin-top:4px;padding:10px;border-radius:8px;border:1px solid #3a455c;background:#10151f;color:#fff;font-size:15px}
+#tgBox,#pushBox{background:#1b2230;border:1px solid #2b3447;border-radius:12px;padding:4px 14px 12px;margin-bottom:12px}#tgBox>summary,#pushBox>summary{cursor:pointer;font-weight:800;padding:10px 0}
+#tgBox .fld,#pushBox .fld{display:block;margin:8px 0;font-size:13px;color:#9aa4b2}#tgBox input,#pushBox input{display:block;width:100%;margin-top:4px;padding:10px;border-radius:8px;border:1px solid #3a455c;background:#10151f;color:#fff;font-size:15px}
 #oldBox{margin-top:14px}#oldBox>summary{cursor:pointer;color:#9aa4b2;font-size:14px;padding:10px 4px}
 .oldbar{padding:4px 0 10px}#olds{opacity:.75}
 .live>summary{list-style:none;display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:14px;font-size:16px;font-weight:800;cursor:pointer}
@@ -86,6 +86,19 @@ h1{font-size:18px;margin:0}
       <label class="fld">通知の名前（トピック）<input type="text" id="pushTopic" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
       <div class="oldbar"><button type="button" id="pushGen">ランダムな名前を作る</button> <button type="button" id="pushSave">保存して配信に伝える</button> <button type="button" id="pushTest">テスト送信</button> <button type="button" id="pushOff">通知をやめる</button></div>
       <div class="note" id="pushState"></div>
+    </details>
+    <details id="tgBox"><summary>✈️ 応援が届いたときのスマホ通知（Telegram）— ntfy で届かないとき</summary>
+      <p class="note">無料アプリ「Telegram」で自分専用のボットを作り、その合言葉（トークン）を入れると、応援が届くたびにそのボットから通知が来ます（名前・金額・メッセージだけ。リンクは入りません）。トークンはこの端末と、つながっている配信者の端末にだけ置き、ページのプログラムには書きません。人に教えないでください。</p>
+      <ol class="note" style="padding-left:20px;margin:6px 0">
+        <li>Telegram で「@BotFather」を探して開き、<b>/newbot</b> と送る → 名前と、末尾が bot のユーザー名を決める → 出てきた<b>トークン</b>（123456:ABC… の形）をコピー</li>
+        <li>下の欄にトークンを貼り、「保存」を押す</li>
+        <li>作ったボットを Telegram で開いて <b>/start</b> と送る</li>
+        <li>「チャットIDを自動で入れる」を押す → 「テスト送信」を押す</li>
+      </ol>
+      <label class="fld">ボットのトークン<input type="text" id="tgToken" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="123456789:AAH…"></label>
+      <label class="fld">チャットID<input type="text" id="tgChat" autocomplete="off" inputmode="numeric" placeholder="自動で入ります"></label>
+      <div class="oldbar"><button type="button" id="tgFind">チャットIDを自動で入れる</button> <button type="button" id="tgSave">保存して配信に伝える</button> <button type="button" id="tgTest">テスト送信</button> <button type="button" id="tgOff">やめる</button></div>
+      <div class="note" id="tgState"></div>
     </details>
     <details id="iceBox"><summary>🌐 中継サーバー（TURN）— 回線の相性でつながらないとき</summary>
       <p class="note">視聴者が配信につながらないときに、映像をいったん中継するサーバーです。metered.ca などの無料アカウントで発行した、サーバーのURL・ユーザー名・パスワードを入れて保存すると、配信・視聴のページが次に開かれたときから使います（このサイトのプログラムには書きません）。URL は、カンマで区切って複数入れられます（例：turn:例.metered.live:80,turn:例.metered.live:443?transport=tcp,turns:例.metered.live:443?transport=tcp）。</p>
@@ -320,7 +333,7 @@ let listTimer = 0, authToken = null, user = null;
 /* 応援（PayPay のリンク）。配信者の端末が Firestore に置いたものを読む。新しいものは音と通知でも知らせる */
 const PUSHKEY = 'hct-admpush-v1', TOPIC_RE = /^[A-Za-z0-9_-]{16,64}$/;
 const pushTopic = () => { try { return localStorage.getItem(PUSHKEY) || ''; } catch (_) { return ''; } };
-function pushTell(P) { if (P.ok && P.conn && P.conn.open) try { P.conn.send({ t: 'pushcfg', topic: pushTopic() }); } catch (_) {} }
+function pushTell(P) { if (P.ok && P.conn && P.conn.open) try { P.conn.send({ t: 'pushcfg', topic: pushTopic(), tg: tgCfg() }); } catch (_) {} }
 function pushUI() {
   $('#pushTopic').value = pushTopic();
   $('#pushState').textContent = pushTopic() ? '通知は オン です。ntfy アプリで、上の名前を購読してください。' : '通知は オフ です。';
@@ -352,6 +365,44 @@ $('#pushTest').addEventListener('click', async () => {
   toast(err ? '送れませんでした（' + err + '）' : 'テスト通知を送りました', 4000);
 });
 pushUI();
+
+/* Telegram のボットで通知（api.telegram.org は fetch で返事も読める）。トークンはこの端末と配信者の端末の localStorage だけに置く */
+const TGKEY = 'hct-admtg-v1', TG_TOKEN_RE = /^\d{6,12}:[A-Za-z0-9_-]{30,60}$/, TG_CHAT_RE = /^-?\d{1,20}$/;
+function tgCfg() { try { const c = JSON.parse(localStorage.getItem(TGKEY) || '{}'); return TG_TOKEN_RE.test(c.token || '') && TG_CHAT_RE.test(c.chat || '') ? { token: c.token, chat: c.chat } : null; } catch (_) { return null; } }
+function tgUI() {
+  let c = {}; try { c = JSON.parse(localStorage.getItem(TGKEY) || '{}'); } catch (_) {}
+  $('#tgToken').value = c.token || ''; $('#tgChat').value = c.chat || '';
+  $('#tgState').textContent = tgCfg() ? '通知は オン です。' : '通知は オフ です（トークンとチャットIDを入れて保存してください）。';
+}
+async function tgCall(token, method, params) {
+  const r = await fetch('https://api.telegram.org/bot' + token + '/' + method + '?' + new URLSearchParams(params));
+  const j = await r.json(); if (!j.ok) throw new Error(j.description || ('HTTP ' + r.status)); return j.result;
+}
+$('#tgFind').addEventListener('click', async () => {
+  const token = $('#tgToken').value.trim();
+  if (!TG_TOKEN_RE.test(token)) { $('#tgState').textContent = 'トークンの形が違います（123456789:AAH… の形）'; return; }
+  $('#tgState').textContent = '探しています…';
+  try {
+    const ups = await tgCall(token, 'getUpdates', { limit: '20' });
+    const m = ups.map(u => u.message || u.edited_message || (u.my_chat_member && { chat: u.my_chat_member.chat })).filter(x => x && x.chat).pop();
+    if (!m) { $('#tgState').textContent = 'まだ見つかりません。作ったボットを Telegram で開いて /start と送ってから、もう一度押してください。'; return; }
+    $('#tgChat').value = String(m.chat.id); $('#tgState').textContent = 'チャットID を入れました（' + (m.chat.first_name || m.chat.title || '') + '）。「保存して配信に伝える」を押してください。';
+  } catch (e) { $('#tgState').textContent = '見つかりませんでした（' + (e && e.message || e) + '）'; }
+});
+$('#tgSave').addEventListener('click', () => {
+  const token = $('#tgToken').value.trim(), chat = $('#tgChat').value.trim();
+  if (!TG_TOKEN_RE.test(token)) { toast('トークンの形が違います', 3000); return; }
+  if (!TG_CHAT_RE.test(chat)) { toast('チャットIDを入れてください（数字）', 3000); return; }
+  localStorage.setItem(TGKEY, JSON.stringify({ token, chat })); tgUI(); panels.forEach(pushTell); toast('保存して、つながっている配信に伝えました', 2500);
+});
+$('#tgOff').addEventListener('click', () => { localStorage.removeItem(TGKEY); tgUI(); panels.forEach(pushTell); toast('通知をやめました'); });
+$('#tgTest').addEventListener('click', async () => {
+  const c = tgCfg(); if (!c) { toast('先に保存してください'); return; }
+  $('#tgState').textContent = '送っています…';
+  try { await tgCall(c.token, 'sendMessage', { chat_id: c.chat, text: '💴 テスト通知\nテストです' }); $('#tgState').textContent = '送りました。Telegram のボットのチャットに届いているか確かめてください。'; }
+  catch (e) { $('#tgState').textContent = '送れませんでした（' + (e && e.message || e) + '）'; }
+});
+tgUI();
 /* 中継サーバー（TURN）の設定。Firestore の config/ice に JSON で置く（配信・視聴のページが読む） */
 function iceForm() {
   const urls = $('#iceUrls').value.split(',').map(x => x.trim()).filter(Boolean), username = $('#iceUser').value.trim(), credential = $('#icePass').value.trim();

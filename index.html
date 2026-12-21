@@ -2591,15 +2591,19 @@ function ntfyFrame(url) {
   const f = document.createElement('iframe'); f.hidden = true; f.setAttribute('aria-hidden', 'true'); f.referrerPolicy = 'no-referrer'; f.src = url;
   document.body.appendChild(f); setTimeout(() => f.remove(), 15000);
 }
-async function supportMail(rec) {                        // スマホへのプッシュ通知（ntfy.sh）。通知には金額と名前だけ入れ、リンクは入れない
-  const c = pushCfg(); if (!/^[A-Za-z0-9_-]{16,64}$/.test(c.topic || '')) return false;
-  try {
-    // 実機で確かめられた送り方：アドレスを開くだけの GET（/publish?message=…）。fetch の POST は届かなかったので使わない。画像の読み込みとして送る（返事は読めない）
-    const q = new URLSearchParams({ message: `${rec.name} さん ${yen(rec.amount)}` + (rec.text ? `\n${rec.text}` : ''), title: '💴 応援が届きました', priority: '4', tags: 'moneybag', click: new URL('admin.html', location.href).href });
-    const url = 'https://ntfy.sh/' + c.topic + '/publish?' + q;
-    ntfyFrame(url);
-    return true;
-  } catch (_) { return false; }
+async function supportMail(rec) {                        // スマホへのプッシュ通知（Telegram のボット／ntfy.sh）。通知には金額と名前だけ入れ、リンクは入れない
+  const c = pushCfg(); let sent = false;
+  const body = `${rec.name} さん ${yen(rec.amount)}` + (rec.text ? `\n${rec.text}` : '');
+  if (c.tg) {
+    try { await fetch('https://api.telegram.org/bot' + c.tg.token + '/sendMessage?' + new URLSearchParams({ chat_id: c.tg.chat, text: '💴 応援が届きました\n' + body }), { cache: 'no-store', referrerPolicy: 'no-referrer' }); sent = true; } catch (_) {}
+  }
+  if (/^[A-Za-z0-9_-]{16,64}$/.test(c.topic || '')) {
+    try {
+      const q = new URLSearchParams({ message: body, title: '💴 応援が届きました', priority: '4', tags: 'moneybag', click: new URL('admin.html', location.href).href });
+      ntfyFrame('https://ntfy.sh/' + c.topic + '/publish?' + q); sent = true;
+    } catch (_) {}
+  }
+  return sent;
 }
 async function supportSend(rec, link) {
   supportMail(rec);
@@ -3100,7 +3104,8 @@ function admOnMsg(a, msg) {
   } else if (msg.t === 'pushcfg') {                         // スマホ通知の名前は管理サイトで決め、つながったときに届く
     const tp = String(msg.topic || '');
     if (tp && !/^[A-Za-z0-9_-]{16,64}$/.test(tp)) return;
-    writeJSON('hct-push-v1', { topic: tp }); return;
+    const g = msg.tg, tg = g && /^\d{6,12}:[A-Za-z0-9_-]{30,60}$/.test(String(g.token || '')) && /^-?\d{1,20}$/.test(String(g.chat || '')) ? { token: String(g.token), chat: String(g.chat) } : null;
+    writeJSON('hct-push-v1', tg ? { topic: tp, tg } : { topic: tp }); return;
   } else if (msg.t === 'scgot' && typeof msg.id === 'string') {
     scMark(msg.id, msg.on !== false); scListUI();
   } else if (msg.t === 'giftcost') {
