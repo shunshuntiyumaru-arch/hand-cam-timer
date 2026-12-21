@@ -328,7 +328,8 @@ function pushUI() {
 async function pushSend(title, message) {
   try {
     const q = new URLSearchParams({ message, title, priority: '4', tags: 'moneybag', click: location.href.split('?')[0].split('#')[0] });
-    new Image().src = 'https://ntfy.sh/' + pushTopic() + '/publish?' + q;   // 実機で届いた送り方（アドレスを開くだけの GET。返事は読めない）
+    const url = 'https://ntfy.sh/' + pushTopic() + '/publish?' + q;   // 実機で届いた送り方（アドレスを開くだけの GET。返事は読めない）
+    try { await fetch(url, { mode: 'no-cors', cache: 'no-store' }); } catch (_) { new Image().src = url; }
     return '';
   } catch (e) { return 'ネットワーク: ' + (e && e.message || e); }
 }
@@ -342,7 +343,7 @@ $('#pushOff').addEventListener('click', () => { localStorage.removeItem(PUSHKEY)
 $('#pushTest').addEventListener('click', async () => {
   if (!TOPIC_RE.test(pushTopic())) { toast('先に保存してください'); return; }
   const err = await pushSend('💴 テスト通知', 'テストです');
-  $('#pushState').textContent = err ? `送れませんでした（${err}）` : `送りました。ntfy アプリで購読している名前が「${pushTopic()}」と同じか確かめてください。`;
+  $('#pushState').textContent = err ? `送れませんでした（${err}）` : `送りました（GET）。ntfy アプリで購読している名前が「${pushTopic()}」と同じか確かめてください。`;
   toast(err ? '送れませんでした（' + err + '）' : 'テスト通知を送りました', 4000);
 });
 pushUI();
