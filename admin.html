@@ -117,7 +117,13 @@ const SIG = (() => {                                   // テスト用：?sig=12
   const m = location.search.match(/[?&]sig=([\w.-]+)(?::(\d+))?/);
   return m ? { host: m[1], port: +(m[2] || 9000), path: '/', secure: false } : {};
 })();
-const PEER_OPTS = Object.assign({ config: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] } }, SIG);
+/* 回線の相性で直接つながらないときの中継（TURN）。Open Relay Project の公開の無料サーバー（公開されている共通の名前・合言葉。映像は暗号化されたまま通る）。
+   テスト用に待ち合わせサーバーを差し替えているとき（?sig=）は使わない */
+const ICE = [{ urls: 'stun:stun.l.google.com:19302' }].concat(SIG.host ? [] : [
+  { urls: 'stun:openrelay.metered.ca:80' },
+  { urls: ['turn:openrelay.metered.ca:80', 'turn:openrelay.metered.ca:443', 'turn:openrelay.metered.ca:443?transport=tcp', 'turns:openrelay.metered.ca:443?transport=tcp'], username: 'openrelayproject', credential: 'openrelayproject' }
+]);
+const PEER_OPTS = Object.assign({ config: { iceServers: ICE } }, SIG);
 const LIVE_KEEP = 12 * 3600e3;                          // 登録から12時間以内の配信だけ見る
 
 let toastT = 0;
