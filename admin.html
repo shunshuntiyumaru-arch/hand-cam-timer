@@ -327,8 +327,8 @@ function pushUI() {
 }
 async function pushSend(title, message) {
   try {
-    const q = new URLSearchParams({ title, priority: '4', tags: 'moneybag', click: location.href.split('?')[0].split('#')[0] });
-    await fetch('https://ntfy.sh/' + pushTopic() + '?' + q, { method: 'POST', mode: 'no-cors', body: message });   // 事前確認の要らない送り方（返事は読めない）
+    const q = new URLSearchParams({ message, title, priority: '4', tags: 'moneybag', click: location.href.split('?')[0].split('#')[0] });
+    new Image().src = 'https://ntfy.sh/' + pushTopic() + '/publish?' + q;   // 実機で届いた送り方（アドレスを開くだけの GET。返事は読めない）
     return '';
   } catch (e) { return 'ネットワーク: ' + (e && e.message || e); }
 }

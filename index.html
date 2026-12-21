@@ -2589,9 +2589,9 @@ function pushCfg() { return readJSON('hct-push-v1') || {}; }
 async function supportMail(rec) {                        // スマホへのプッシュ通知（ntfy.sh）。通知には金額と名前だけ入れ、リンクは入れない
   const c = pushCfg(); if (!/^[A-Za-z0-9_-]{16,64}$/.test(c.topic || '')) return false;
   try {
-    // 事前確認（プリフライト）の要らない単純な送り方にする（Safari で「Load failed」になるのを避ける）。返事は読めない
-    const q = new URLSearchParams({ title: '💴 応援が届きました', priority: '4', tags: 'moneybag', click: new URL('admin.html', location.href).href });
-    await fetch('https://ntfy.sh/' + c.topic + '?' + q, { method: 'POST', mode: 'no-cors', body: `${rec.name} さん ${yen(rec.amount)}` + (rec.text ? `\n${rec.text}` : '') });
+    // 実機で確かめられた送り方：アドレスを開くだけの GET（/publish?message=…）。fetch の POST は届かなかったので使わない。画像の読み込みとして送る（返事は読めない）
+    const q = new URLSearchParams({ message: `${rec.name} さん ${yen(rec.amount)}` + (rec.text ? `\n${rec.text}` : ''), title: '💴 応援が届きました', priority: '4', tags: 'moneybag', click: new URL('admin.html', location.href).href });
+    new Image().src = 'https://ntfy.sh/' + c.topic + '/publish?' + q;
     return true;
   } catch (_) { return false; }
 }

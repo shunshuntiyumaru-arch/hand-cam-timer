@@ -137,6 +137,7 @@ iPhoneのSafariでこのページを開き、LINEの「画面シェア」で流�
 - 2026-12-21：みんなで勉強（β）を一時的に止めた（コードは残してある）。`ROOM_ON`（URL に `?room=1`、または localStorage `hct-beta-room`＝'1' のときだけ有効）がないと、設定の欄・小枠・部屋の登録は動かない。視聴者の上限は5人に戻した（有効なときだけ8人）。`test_room.py` / `test_roompass.py` は URL に `room=1` をつけて実行する
 - 2026-12-21：タイマーの大きさのスライダー（`#rSize`）を「見た目」タブから「タイマー」タブに移した（ID は同じ）
 - 2026-12-21：ntfy の「テスト送信」が iPhone で「Load failed」になった（実機の報告）ため、送り方を変えた。JSON で送ると事前確認（プリフライト）が入るので、`https://ntfy.sh/トピック?title=…&priority=4&tags=…&click=…` に本文だけ text で POST（`mode:'no-cors'`）する形にした（返事は読めないので、送れたかは通知が来るかで確かめる）。`test_support.py` は新しい形で確認、ntfy.sh・実機は未確認
+- 2026-12-21（上の ntfy の送り方をさらに変更）：no-cors の POST は iPhone で「送りました」と出ても ntfy.sh に届かなかった（`/raw?poll=1&since=all` が空）。アドレスを開くだけの GET（`https://ntfy.sh/トピック/publish?message=…`）は実機で通知が届いたので、画像の読み込み（`new Image().src`）としてその形で送る。返事は読めないので、送れたかは通知が来るかで確かめる。`test_support.py` で確認、実機は未確認
 ## まだ確認できていないこと（実機テストが必要）
 - iPhoneのSafariでカメラを使いながら、LINEの画面シェアをする組み合わせ。LINEが裏に回ったときにSafariがカメラを使えるか、通話の音声に影響しないか
 - 実機でのタップ修正の効き具合
