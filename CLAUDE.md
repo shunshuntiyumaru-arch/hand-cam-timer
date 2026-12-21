@@ -15,7 +15,7 @@ iPhoneのSafariでこのページを開き、LINEの「画面シェア」で流�
 - main への反映（公開）はユーザーの許可を待たなくてよい（2026-12-21 にユーザーが許可）。テストが全部通ったら作業ブランチと main に push し、反映したことをあとで伝える
 - 変更したら `dev/tests` のテストを実行してから push する
   - 起動：リポジトリ直下で `python3 -m http.server 8765`
-  - 実行：`python3 dev/tests/test_page.py` / `test_eta.py` / `test_tap.py` / `test_guides.py` / `test_zoom.py` / `test_text.py` / `test_live.py` / `test_chat.py` / `test_audio.py` / `test_viewer_msg.py` / `test_dup.py` / `test_reconnect.py` / `test_remember.py` / `test_notes.py` / `test_gift.py` / `test_pip.py` / `test_orient.py` / `test_watchers.py` / `test_keyboard.py` / `test_likes.py` / `test_post.py` / `test_admin.py` / `test_calendar.py` / `test_syslog.py`（Playwright と Chrome の仮カメラを使う）
+  - 実行：`python3 dev/tests/test_page.py` / `test_eta.py` / `test_tap.py` / `test_guides.py` / `test_zoom.py` / `test_text.py` / `test_live.py` / `test_chat.py` / `test_audio.py` / `test_viewer_msg.py` / `test_dup.py` / `test_reconnect.py` / `test_remember.py` / `test_notes.py` / `test_gift.py` / `test_pip.py` / `test_orient.py` / `test_watchers.py` / `test_keyboard.py` / `test_likes.py` / `test_post.py` / `test_admin.py` / `test_calendar.py` / `test_syslog.py` / `test_support.py`（Playwright と Chrome の仮カメラを使う）
 
 ## 実装済みの機能
 - カメラ：外カメラ／内カメラ・レンズの切り替え、反転、ズーム、表示の合わせ方。LINEから戻ったときにカメラが止まっていたら自動で再起動
@@ -121,6 +121,10 @@ iPhoneのSafariでこのページを開き、LINEの「画面シェア」で流�
   - `test_admin.py` で確認（エミュレーターで、配信2つ＋視聴者2人＋管理サイト。登録のルール・管理者でない人は読めない/入れない・配信ごとに分かれて操作できる）。実機・本番の Firestore は未確認
 - 2026-12-21：視聴者の入退室をコメント欄に小さく流す。「➡️ ◯◯ が入室しました」「⬅️ ◯◯ が退室しました」（名前がなければ「視聴者」）。配信者が作って（`t:'sys'`）、配信者の画面と、本人以外の視聴者に送る。退室は6秒ためてから出し、同じ人（スマホごとの番号）が6秒以内に戻ったら何も出さない（つなぎ直しの雑音を防ぐ）。入退室の行は20件まで、コメントの60件を押し出さない。お知らせ・未読数・端末への保存・あとから入った人への送信の対象外。管理用・投稿用の端末は出さない。`test_syslog.py` で確認、実機は未確認
 - 2026-12-21：管理サイトで終わった配信が何件も並ぶ問題の改善。配信中のものだけを上に出し、終わった・つながらないものは「終わった・つながらない配信 ◯件」の折りたたみの中に入れた。中の「終わった配信を一覧から片付ける」で Firestore の記録も消せる（配信中のものは消さない）。`test_admin.py` で既存の動作は確認、折りたたみと片付けボタンは実機未確認
+- 2026-12-21：PayPay のリンクを管理ページだけに送る＋メール通知。応援が届くと、配信者の端末が Firestore の `supports/{id}` に {名前・金額・メッセージ・リンク} を1件作る（ログインなしで作れる。ルールで金額1〜100000・リンクが https の paypay.ne.jp のものだけ。読める・消せるのは管理者だけ）。配信者の端末には、リンクを残さず、配信画面にも「受け取る」を出さない（コインを渡す「受け取り済み」のチェックは今までどおり）。管理サイトの上に「💴 応援（PayPay）」が出て（8秒ごとに読む）、新着は光って音と通知（許可されていれば）が出る。「リンクを開く」「受け取り済み（消す）」ができる。Firestore に4回送れなかったときだけ、リンクを配信者の端末に残して「受け取る」を出す
+  - メールは EmailJS（外部サービス）。配信画面の「応援（PayPay）」→「リンクが届いたときのメール通知」に Service ID・Template ID・Public Key を入れる（この端末の localStorage `hct-mail-v1` だけ。ページのプログラムには書かない）。宛先のメールアドレスは EmailJS のテンプレート側で決める（ここにも書かない）。テンプレートで使える値：`{{amount}} {{name}} {{message}} {{link}} {{live}}`。「テスト送信」ボタンあり。EmailJS を通るので、金額・名前・リンクは外部サービスに渡る
+  - **ルールの更新が必要**：`dev/firebase/firestore.rules` を Firebase コンソールの「Firestore」→「ルール」に貼って公開する（貼らないとリンクが管理ページへ届かない。その間はリンクが配信者の端末に残る）。管理サイトを開いていない間に届いた分は、開いたときに一覧に出る（音と通知は開いている間だけ）
+  - `test_support.py` で確認（エミュレーター。ルールの拒否・メールの送信内容・管理ページの表示と消去）。EmailJS・本番の Firestore・実機は未確認
 ## まだ確認できていないこと（実機テストが必要）
 - iPhoneのSafariでカメラを使いながら、LINEの画面シェアをする組み合わせ。LINEが裏に回ったときにSafariがカメラを使えるか、通話の音声に影響しないか
 - 実機でのタップ修正の効き具合

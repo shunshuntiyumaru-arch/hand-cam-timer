@@ -30,6 +30,21 @@ service cloud.firestore {
         && request.resource.data.startedAt is timestamp;
       allow get, list, delete: if isAdmin();
     }
+    // 視聴者の応援（PayPay のリンク）。配信者の端末がログインなしで1件ずつ作る。読める・消せるのは管理者だけ
+    match /supports/{sid} {
+      allow create: if sid.matches('[a-z0-9]{6,20}')
+        && request.resource.data.keys().hasOnly(['id', 'liveId', 'host', 'name', 'amount', 'text', 'link', 'at'])
+        && request.resource.data.id == sid
+        && request.resource.data.liveId is string && request.resource.data.liveId.size() <= 20
+        && request.resource.data.host is string && request.resource.data.host.size() <= 20
+        && request.resource.data.name is string && request.resource.data.name.size() <= 20
+        && request.resource.data.amount is int && request.resource.data.amount >= 1 && request.resource.data.amount <= 100000
+        && request.resource.data.text is string && request.resource.data.text.size() <= 100
+        && request.resource.data.link is string && request.resource.data.link.size() <= 300
+        && request.resource.data.link.matches('https://([a-zA-Z0-9-]+\\.)*paypay\\.ne\\.jp(/.*)?')
+        && request.resource.data.at is timestamp;
+      allow get, list, delete: if isAdmin();
+    }
     match /admins/{uid} {
       allow get: if request.auth != null && request.auth.uid == uid;
     }

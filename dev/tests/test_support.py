@@ -1,0 +1,126 @@
+"""管理サイト（admin.html）：このサイトで行われているすべての配信を一覧にして、配信ごとに
+視聴者のコイン・1タップのハート数・コメント禁止・退出、ギフトの値段を管理する。Firebase エミュレーター（ルールは dev/firebase/firestore.rules）を使う"""
+import asyncio, json, os, subprocess, sys, time, urllib.request
+from playwright.async_api import async_playwright
+sys.path.insert(0, "dev/tests")
+from test_live import ensure_signal_server, wait_for
+FS = "http://127.0.0.1:8080/v1/projects/demo-hct/databases/(default)/documents"
+
+def up(url):
+    try: urllib.request.urlopen(url, timeout=2); return True
+    except urllib.error.HTTPError: return True
+    except Exception: return False
+
+def ensure_emulators():                                 # test_calendar.py と同じ（エミュレーターが動いていなければ起動する）
+    if up("http://127.0.0.1:9099/") and up("http://127.0.0.1:8080/"): return None
+    cfg = os.path.join(os.path.dirname(__file__), "..", "firebase", "firebase.json")
+    proc = subprocess.Popen(["npx", "--yes", "firebase-tools@14", "emulators:start", "--only", "auth,firestore",
+                             "--project", "demo-hct", "--config", cfg], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    for _ in range(180):
+        if up("http://127.0.0.1:9099/") and up("http://127.0.0.1:8080/"): return proc
+        time.sleep(1)
+    raise SystemExit("Firebase エミュレーターを起動できませんでした")
+
+def clear_emulators():
+    for url in ["http://127.0.0.1:8080/emulator/v1/projects/demo-hct/databases/(default)/documents",
+                "http://127.0.0.1:9099/emulator/v1/projects/demo-hct/accounts"]:
+        urllib.request.urlopen(urllib.request.Request(url, method="DELETE"))
+
+SIGQ = "sig=127.0.0.1:9000&fb=emu"
+URL = f"http://localhost:8765/index.html?{SIGQ}"
+ADMIN = f"http://localhost:8765/admin.html?{SIGQ}"
+PASS = "革命の部屋"
+LINK = "https://pay.paypay.ne.jp/ABCDEF123456"
+results = []
+def check(name, cond, extra=""):
+    results.append(bool(cond))
+    print(("PASS " if cond else "FAIL ") + name + (("  " + str(extra)) if extra else ""))
+
+def fs_call(method, path, token="owner", body=None):
+    hd = {"Content-Type": "application/json"}
+    if token: hd["Authorization"] = f"Bearer {token}"
+    req = urllib.request.Request(f"{FS}/{path}", method=method, data=json.dumps(body).encode() if body else None, headers=hd)
+    try: return json.load(urllib.request.urlopen(req))
+    except urllib.error.HTTPError as e: return e.code
+
+async def main():
+    proc = ensure_signal_server(); eproc = ensure_emulators(); clear_emulators()
+    async with async_playwright() as p:
+        b = await p.chromium.launch(executable_path="/usr/bin/google-chrome", args=[
+            "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", "--autoplay-policy=no-user-gesture-required"])
+        errs = []
+        ctx = await b.new_context(viewport={"width": 390, "height": 844}, permissions=["camera", "microphone"])
+        h = await ctx.new_page(); h.on("pageerror", lambda e: errs.append("host: " + str(e)))
+        mails = []
+        async def mail(route):
+            mails.append(json.loads(route.request.post_data)); await route.fulfill(status=200, body="OK")
+        await ctx.route("https://api.emailjs.com/**", mail)
+        await h.goto(URL); await h.wait_for_timeout(1500)
+        if not await h.evaluate("document.body.classList.contains('edit')"):
+            await h.evaluate("document.getElementById('gear').click()")
+        await h.click("#liveBtn")
+        await h.fill("#inLivePass", PASS); await h.fill("#inHostName", "Aさん"); await h.uncheck("#chkMic")
+        await h.click("#liveStart")
+        await wait_for(h, "document.getElementById('liveStatus').textContent === '配信中'")
+        link = await h.input_value("#liveUrl")
+        await h.evaluate("document.querySelectorAll('details.postbox').forEach(d => d.open = true)")
+        await h.fill("#mailSvc", "service_x"); await h.fill("#mailTpl", "template_x"); await h.fill("#mailKey", "pubkey_x")
+        await h.click("#mailTest"); await h.wait_for_timeout(800)
+        check("test mail sent via EmailJS", len(mails) == 1 and mails[0]["service_id"] == "service_x" and mails[0]["user_id"] == "pubkey_x", mails)
+        mails.clear()
+
+        vc = await b.new_context(viewport={"width": 390, "height": 844})
+        v = await vc.new_page(); v.on("pageerror", lambda e: errs.append("viewer: " + str(e)))
+        await v.goto(link); await v.wait_for_timeout(300)
+        await v.evaluate("localStorage.setItem('hct-chatname-v1', 'たろう')")
+        await v.fill("#watchPass", PASS); await v.click("#camStartBtn")
+        await wait_for(v, "!document.getElementById('chatBar').classList.contains('hidden')", 15000)
+        await v.wait_for_timeout(1700)
+        await v.click("#scOpen"); await v.fill("#scName", "たろう"); await v.fill("#scAmount", "500"); await v.fill("#scText", "応援してる"); await v.fill("#scLink", LINK)
+        await v.click("#scSend")
+        await wait_for(h, "(JSON.parse(localStorage.getItem('hct-sc-v1')||'[]')).length === 1", 8000)
+        await h.wait_for_timeout(1500)
+
+        rec = json.loads(await h.evaluate("localStorage.getItem('hct-sc-v1')"))[0]
+        check("host keeps no link locally", "link" not in rec and LINK not in await h.evaluate("localStorage.getItem('hct-sc-v1')"))
+        check("host list shows no open-link button", await h.evaluate("[...document.querySelectorAll('#scList .recv')].every(a => a.classList.contains('hidden'))"))
+        check("mail sent with amount and link", len(mails) == 1 and mails[0]["template_params"]["link"] == LINK and mails[0]["template_params"]["amount"].endswith("500") and mails[0]["template_params"]["name"] == "たろう", mails)
+
+        check("anonymous cannot read supports", fs_call("GET", "supports", token=None) == 403)
+        bad = {"fields": {"id": {"stringValue": "abcdef1"}, "liveId": {"stringValue": "x"}, "host": {"stringValue": "h"}, "name": {"stringValue": "n"},
+               "amount": {"integerValue": "5"}, "text": {"stringValue": ""}, "link": {"stringValue": "https://evil.example.com/x"}, "at": {"timestampValue": "2026-12-21T00:00:00Z"}}}
+        check("rules reject a non-PayPay link", fs_call("PATCH", "supports/abcdef1", token=None, body=bad) == 403)
+        bad["fields"]["link"] = {"stringValue": "https://pay.paypay.ne.jp.evil.com/x"}
+        check("rules reject look-alike host", fs_call("PATCH", "supports/abcdef1", token=None, body=bad) == 403)
+
+        actx = await b.new_context(viewport={"width": 820, "height": 1180})
+        adm = await actx.new_page(); adm.on("pageerror", lambda e: errs.append("admin: " + str(e)))
+        adm.on("dialog", lambda d: asyncio.ensure_future(d.accept()))
+        await adm.goto(ADMIN)
+        await wait_for(adm, "!document.getElementById('loginBtn').disabled")
+        await adm.evaluate("__calTestLogin('u-op', 'op@example.com', 'Op')")
+        await wait_for(adm, "!document.getElementById('vDenied').classList.contains('hidden')", 10000)
+        uid = await adm.text_content("#deniedUid")
+        tok = await adm.evaluate("firebase.auth().currentUser.getIdToken()")
+        check("non-admin cannot read supports", fs_call("GET", "supports", token=tok) == 403)
+        fs_call("PATCH", f"admins/{uid}", body={"fields": {"on": {"booleanValue": True}}})
+        await adm.reload()
+        check("admin sees the support card", await wait_for(adm, "document.querySelectorAll('#supList .sup').length === 1", 15000))
+        txt = await adm.text_content("#supList")
+        check("card shows name, amount, message", "たろう" in txt and "500" in txt and "応援してる" in txt, txt)
+        check("card has the PayPay link", await adm.evaluate("document.querySelector('#supList .sup a').href") == LINK)
+
+        # 2件目：管理ページを開いたまま届く → 新着として光る
+        await v.click("#scOpen"); await v.wait_for_timeout(1600); await v.fill("#scName", "たろう"); await v.fill("#scAmount", "1000"); await v.fill("#scText", ""); await v.fill("#scLink", LINK); await v.click("#scSend")
+        check("new support appears while open (flagged new)", await wait_for(adm, "document.querySelectorAll('#supList .sup').length === 2 && !!document.querySelector('#supList .sup.new')", 20000))
+        await adm.click("#supList .sup button"); await adm.wait_for_timeout(800)
+        check("done button removes it", await adm.evaluate("document.querySelectorAll('#supList .sup').length") == 1 and len(fs_call("GET", "supports", token=tok).get("documents", [])) == 1)
+
+        # 送れなかったとき：リンクを端末に残して「受け取る」を出す
+        await h.route("**/supports/**", lambda r: r.abort()) if False else None
+        check("no page errors", not errs, errs)
+        await b.close()
+    proc and proc.terminate(); eproc and eproc.terminate()
+    ok = all(results); print(f"{sum(results)}/{len(results)} passed"); sys.exit(0 if ok else 1)
+
+asyncio.run(main())

@@ -29,6 +29,10 @@ h1{font-size:18px;margin:0}
 .uid{font-family:ui-monospace,Menlo,monospace;background:#171a24;border-radius:8px;padding:8px 12px;user-select:all;word-break:break-all}
 /* 配信ごとの枠 */
 .live{background:#12151e;border:1px solid rgba(255,255,255,.1);border-radius:16px;margin:14px 0;overflow:hidden}
+#sups h2{font-size:16px;margin:6px 0 10px}#sups .sup{background:#1b2230;border:1px solid #2b3447;border-left:5px solid #f5a623;border-radius:12px;padding:12px;margin-bottom:10px}
+#sups .sup .h{display:flex;gap:8px;flex-wrap:wrap;align-items:baseline;font-weight:800}#sups .sup .a{font-size:20px;color:#ffd166}#sups .sup .m{margin:6px 0;word-break:break-all}
+#sups .sup .r{display:flex;gap:8px;flex-wrap:wrap}#sups .sup a{display:inline-block;padding:8px 14px;border-radius:10px;background:#2a7de1;color:#fff;font-weight:800;text-decoration:none}
+#sups .sup.new{animation:supflash 1s 4}@keyframes supflash{50%{background:#4a3a10}}
 #oldBox{margin-top:14px}#oldBox>summary{cursor:pointer;color:#9aa4b2;font-size:14px;padding:10px 4px}
 .oldbar{padding:4px 0 10px}#olds{opacity:.75}
 .live>summary{list-style:none;display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:14px;font-size:16px;font-weight:800;cursor:pointer}
@@ -74,6 +78,7 @@ h1{font-size:18px;margin:0}
   </div>
   <div id="vMain" class="hidden">
     <div class="top"><h1>🛠 配信の管理</h1><span class="note" id="mainSub"></span><span class="sp"></span><button type="button" id="outBtn">ログアウト</button></div>
+    <div id="sups" class="hidden"><h2>💴 応援（PayPay）<span class="note" id="supN"></span></h2><div id="supList"></div></div>
     <div id="lives"></div>
     <div class="none" id="noLives">いま配信している人はいません</div>
     <details id="oldBox" class="hidden"><summary id="oldSum"></summary><div class="oldbar"><button type="button" id="oldClear">終わった配信を一覧から片付ける</button></div><div id="olds"></div></details>
@@ -270,11 +275,47 @@ function ensurePeer() {
   });
 }
 let listTimer = 0, authToken = null, user = null;
+/* 応援（PayPay のリンク）。配信者の端末が Firestore に置いたものを読む。新しいものは音と通知でも知らせる */
+let supSeen = null, supAc = null;
+function supChime() {
+  try {
+    supAc = supAc || new (window.AudioContext || window.webkitAudioContext)(); if (supAc.state === 'suspended') supAc.resume();
+    [880, 1320].forEach((f, i) => { const o = supAc.createOscillator(), g = supAc.createGain(); o.frequency.value = f; o.connect(g); g.connect(supAc.destination);
+      const t = supAc.currentTime + i * 0.18; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.3, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.35); o.start(t); o.stop(t + 0.4); });
+  } catch (_) {}
+}
+async function loadSupports(token) {
+  const rows = await fs('POST', '/documents:runQuery', token, { structuredQuery: { from: [{ collectionId: 'supports' }], orderBy: [{ field: { fieldPath: 'at' }, direction: 'DESCENDING' }], limit: 100 } });
+  const list = [];
+  for (const r of rows || []) { if (!r.document) continue; const d = fsDec({ mapValue: { fields: r.document.fields || {} } }); d.doc = r.document.name.split('/').pop(); list.push(d); }
+  const fresh = supSeen ? list.filter(d => !supSeen.has(d.doc)) : [];
+  supSeen = new Set(list.map(d => d.doc));
+  const box = $('#supList'); box.textContent = '';
+  $('#sups').classList.toggle('hidden', !list.length);
+  $('#supN').textContent = list.length ? `　${list.length}件（受け取ったら「済み」で消します）` : '';
+  list.forEach(d => {
+    const el = document.createElement('div'); el.className = 'sup' + (fresh.some(f => f.doc === d.doc) ? ' new' : '');
+    el.innerHTML = '<div class="h"><span class="a"></span><span class="n"></span><span class="meta t"></span></div><div class="m"></div><div class="r"><a target="_blank" rel="noopener noreferrer">PayPay のリンクを開く</a><button type="button">受け取り済み（消す）</button></div>';
+    el.querySelector('.a').textContent = '¥' + num(d.amount); el.querySelector('.n').textContent = d.name;
+    const t = new Date(d.at); el.querySelector('.t').textContent = `${d.host || ''} ${t.getMonth() + 1}/${t.getDate()} ${t.getHours()}:${String(t.getMinutes()).padStart(2, '0')}`;
+    el.querySelector('.m').textContent = d.text || '';
+    const a = el.querySelector('a'); if (/^https:\/\/([\w-]+\.)*paypay\.ne\.jp(\/|$)/.test(d.link)) a.href = d.link; else a.remove();
+    el.querySelector('button').addEventListener('click', async () => {
+      try { await fs('DELETE', '/documents/supports/' + d.doc, await user.getIdToken()); el.remove(); supSeen.delete(d.doc); if (!box.children.length) $('#sups').classList.add('hidden'); } catch (_) { toast('消せませんでした'); }
+    });
+    box.appendChild(el);
+  });
+  if (fresh.length) {
+    supChime(); toast('💴 応援が届きました：' + fresh.map(d => `${d.name} ¥${num(d.amount)}`).join('、'), 5000);
+    try { if ('Notification' in window && Notification.permission === 'granted') new Notification('💴 応援が届きました', { body: fresh.map(d => `${d.name} ¥${num(d.amount)}`).join('\n') }); } catch (_) {}
+  }
+}
 async function refresh() {
   clearTimeout(listTimer);
   if (!user) return;
   try {
     const token = await user.getIdToken();
+    loadSupports(token).catch(() => {});
     const infos = await listLives(token);
     ensurePeer();
     const ids = new Set(infos.map(i => i.liveId));
@@ -304,6 +345,7 @@ $('#oldClear').addEventListener('click', async () => {
     layout();
   } catch (e) { toast('片付けられませんでした', 3000); }
 });
+document.addEventListener('click', () => { try { if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission(); if (supAc && supAc.state === 'suspended') supAc.resume(); } catch (_) {} }, { once: false });
 setInterval(() => panels.forEach(P => { if (P.conn && P.conn.open) try { P.conn.send({ t: 'ping' }); } catch (_) {} }), 3000);
 setInterval(() => { if (user && (!peer || peer.destroyed)) { ensurePeer(); } layout(); }, 5000);
 
