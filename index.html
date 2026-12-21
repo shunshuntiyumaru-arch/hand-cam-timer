@@ -515,10 +515,10 @@ p[data-guide],li[data-guide]{position:relative;padding-right:30px}
     </section>
 
     <section class="pane" id="p-live">
-      <label class="field">視聴パスワード（見る人に入力してもらう）
+      <label class="field">視聴パスワード<span class="gi" data-guide="livepass-who">（見る人に入力してもらう）</span>
         <input type="text" id="inLivePass" maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="例：合言葉">
       </label>
-      <label class="chk"><input type="checkbox" id="chkMic">声も届ける（マイクを使う）</label>
+      <label class="chk"><input type="checkbox" id="chkMic">声も届ける<span class="gi" data-guide="mic-use">（マイクを使う）</span></label>
       <label class="field">視聴用のリンク<input type="text" id="liveUrl" readonly aria-label="視聴用のリンク"></label>
       <div class="row"><button type="button" id="liveShare">リンクを送る</button><button type="button" id="liveCopy">コピー</button></div>
       <p id="liveNotice" class="hidden" role="alert"></p>
