@@ -182,6 +182,45 @@ body.edit #chat{display:none}
 .scitem .recv{font-weight:700;color:inherit;background:rgba(0,0,0,.18);padding:6px 14px;border-radius:999px;text-decoration:none}
 .scitem .chk{margin:0;font-size:13px}
 .scitem.got{opacity:.5}
+/* ===== 勉強の軌跡（ノートの画像） ===== */
+#noteBtn{position:fixed;right:calc(14px + env(safe-area-inset-right));bottom:calc(76px + env(safe-area-inset-bottom));z-index:50;
+  width:52px;height:52px;border-radius:50%;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.25);
+  display:none;align-items:center;justify-content:center;font-size:26px;overflow:hidden}
+#noteBtn input{position:absolute;inset:0;opacity:0;width:100%;height:100%}
+body.onair:not(.viewer):not(.edit) #noteBtn{display:flex}
+#noteBtn.busy{opacity:.5}
+#notesOpen{position:fixed;right:calc(10px + env(safe-area-inset-right));bottom:calc(70px + env(safe-area-inset-bottom));z-index:42;
+  display:flex;flex-direction:column;align-items:center;gap:1px;width:84px;padding:8px 4px 7px;border:1px solid rgba(255,255,255,.22);
+  border-radius:16px;background:rgba(0,0,0,.6);color:#fff;font:inherit;font-size:11px;font-weight:700;line-height:1.2}
+#notesOpen .e{font-size:24px;line-height:1.1}
+#notesOpen .bd{position:absolute;top:-6px;right:-6px;min-width:20px;height:20px;padding:0 5px;border-radius:999px;background:#ff3b5c;
+  font-size:12px;line-height:20px;text-align:center}
+#notesOpen .bd:empty{display:none}
+#notesOpen.pop{animation:notepop .6s ease-out}
+@keyframes notepop{30%{transform:scale(1.18)}}
+#notesView,#noteOne{position:fixed;inset:0;z-index:75;display:flex;flex-direction:column;background:#0b0c10;touch-action:pan-x pan-y}
+#noteOne{z-index:76;background:#000}
+.nvhead{flex:none;display:flex;align-items:center;gap:8px;padding:calc(10px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) 10px calc(12px + env(safe-area-inset-left));
+  border-bottom:1px solid rgba(255,255,255,.1)}
+.nvhead .t{flex:1;font-size:17px;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nvhead .c{font-size:13px;color:#99a}
+.nvhead button{flex:none;font:inherit;font-size:14px;font-weight:700;color:#fff;background:rgba(255,255,255,.12);border:none;border-radius:999px;padding:8px 14px}
+.nvhead button:disabled{opacity:.3}
+#notesGrid{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));
+  gap:10px;align-content:start;padding:12px calc(12px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left))}
+#notesGrid button{display:flex;flex-direction:column;gap:4px;padding:0;border:none;background:none;color:#ccd;font:inherit;font-size:12px;text-align:left}
+#notesGrid img{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:10px;background:#1a1c22}
+#notesGrid .empty{grid-column:1 / -1;color:#99a;font-size:14px;text-align:center;padding:40px 0}
+#noteScroll{flex:1;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch}
+#noteScroll img{display:block;width:100%;max-width:none;height:auto}
+#noteScroll.z2 img{width:200%}
+#noteScroll.z3 img{width:300%}
+#noteOne .cap{flex:none;text-align:center;font-size:13px;color:#aab;padding:8px 12px calc(10px + env(safe-area-inset-bottom))}
+.notelist{display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:8px;margin:10px 0}
+.notelist .ni{position:relative}
+.notelist img{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:8px;background:#0d0d10;display:block}
+.pbody .notelist .ni button{position:absolute;top:3px;right:3px;width:26px;height:26px;padding:0;border-radius:50%;border:none;background:rgba(0,0,0,.7);font-size:14px}
+.notelist .tm{font-size:11px;color:#99a;text-align:center;margin-top:2px}
 #toast{position:fixed;top:calc(14px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:80;
   background:rgba(0,0,0,.78);padding:8px 16px;border-radius:20px;font-size:14px;max-width:90vw;text-align:center;
   opacity:0;transition:opacity .3s;pointer-events:none}
@@ -311,6 +350,18 @@ p[data-guide],li[data-guide]{position:relative;padding-right:30px}
     <div id="watchHelp" class="hidden">配信中なのにこのままなら、配信者の「視聴用のリンク」と同じリンクか確かめてください<button id="watchRepass" type="button">パスワードを入れ直す</button></div>
     <div id="schedBox" class="hidden"><div class="sh">配信予定</div><ul id="schedList"></ul></div>
   </div>
+</div>
+
+<label id="noteBtn" aria-label="ノートの写真を投稿する">✍️<input type="file" id="noteIn" accept="image/*" multiple></label>
+<button type="button" id="notesOpen" class="hidden"><span class="e">✍️</span>勉強の軌跡W<span class="bd" id="notesNew"></span></button>
+<div id="notesView" class="hidden">
+  <div class="nvhead"><span class="t">✍️ 勉強の軌跡W</span><span class="c" id="notesCount"></span><button type="button" id="notesClose">配信にもどる</button></div>
+  <div id="notesGrid"></div>
+</div>
+<div id="noteOne" class="hidden">
+  <div class="nvhead"><button type="button" id="notePrev" aria-label="前のノート">‹</button><span class="t" id="noteIdx"></span><button type="button" id="noteZoom">拡大</button><button type="button" id="noteNext" aria-label="次のノート">›</button><button type="button" id="noteBack">一覧</button></div>
+  <div id="noteScroll"><img id="noteImg" alt="ノート"></div>
+  <div class="cap" id="noteCap"></div>
 </div>
 
 <div id="chatBar" class="hidden">
@@ -480,6 +531,12 @@ p[data-guide],li[data-guide]{position:relative;padding-right:30px}
       </div>
       <p class="note" data-guide="live-note">視聴は3人程度まで。配信中は Safari をこの画面のまま開いておいてください（ほかのアプリに切り替えると、映像と声が止まります）。</p>
       <div class="row"><button type="button" id="liveNewId">新しいリンクにする</button></div>
+
+      <h3 class="calh">勉強の軌跡（ノート）</h3>
+      <label class="filebtn">＋ ノートの写真を投稿<input type="file" id="noteIn2" accept="image/*" multiple></label>
+      <p class="note" data-guide="notes">配信中は画面の ✍️ からも投稿できます。投稿したノートは、視聴者が「勉強の軌跡W」で見られます（パスワードが合った人だけ）。写真はこの端末に残り、あとから入った視聴者にも届きます。</p>
+      <div class="sctotal"><span id="notesTotal"></span><button type="button" class="linkbtn hidden" id="notesSee">見る</button><button type="button" class="linkbtn hidden" id="notesClear">全部消す</button></div>
+      <div class="notelist" id="noteList"></div>
 
       <h3 class="calh">応援（PayPay）</h3>
       <div class="sctotal"><span id="scTotal"></span><button type="button" class="linkbtn hidden" id="scClear">記録を消す</button></div>
@@ -1545,7 +1602,7 @@ function liveAccept(conn) {
     live.viewers.set(conn.peer, v);
     conn.send({ t: 'welcome' });
     conn.send(liveSnapshot());
-    liveSendImages(conn);
+    liveSendImages(conn).then(() => liveSendNotes(conn, msg.have));
     v.call = live.peer.call(conn.peer, liveOutStream());
     if (v.call) v.call.on('close', () => drop());
     liveUI(live.state);
@@ -1765,7 +1822,7 @@ function viewerTry() {
   }, 12000);
   conn.on('open', () => {
     clearTimeout(VW.slow);
-    conn.send({ t: 'hello', pass: VW.pass });
+    conn.send({ t: 'hello', pass: VW.pass, have: NOTES.map(n => n.id) });
     clearInterval(VW.ping);
     VW.ping = setInterval(() => { if (conn.open) try { conn.send({ t: 'ping' }); } catch (_) {} }, 3000);
   });
@@ -1781,8 +1838,9 @@ function viewerData(msg) {
     $('#schedBox').classList.add('hidden');
     viewerAsk('パスワードが違います'); $('#watchPass').focus(); return;
   }
-  if (msg.t === 'welcome') { VW.ok = true; const P = readJSON(PKEY) || {}; P[WATCH] = VW.pass; writeJSON(PKEY, P); viewerChatUI(true); return; }
+  if (msg.t === 'welcome') { VW.ok = true; notesWelcomeAt = Date.now(); const P = readJSON(PKEY) || {}; P[WATCH] = VW.pass; writeJSON(PKEY, P); viewerChatUI(true); return; }
   if (msg.t === 'chat' || msg.t === 'sc') { chatShow(msg); return; }
+  if (/^note/.test(msg.t)) { viewerNote(msg); return; }
   if (msg.t === 'bye') { viewerWait('配信が止まりました。再開すると自動でつながります'); return; }
   if (msg.t === 'img') {
     const m = S.images.find(x => x.id === msg.id) || { id: msg.id, x: 50, y: 50, w: 35, op: 100 };
@@ -2174,6 +2232,202 @@ if (WATCH) {
   });
 }
 
+/* ---------- 勉強の軌跡（ノートの写真） ----------
+   配信者が投稿したノートの写真を、パスワードが合った視聴者に送る。配信者の端末では IndexedDB（画像と同じ置き場所）と
+   localStorage（一覧）に残し、あとから入った視聴者にも届ける。視聴者は「勉強の軌跡W」でノートだけを一覧・拡大して見る。 */
+const NOTEKEY = 'hct-notes-v1', NOTE_MAX = 60;
+let NOTES = [];                                        // { id, at, done, url }（古い順）
+let notesSeen = 0, notesWelcomeAt = 0;
+const noteCaption = n => { const d = new Date(n.at); return `${d.getMonth() + 1}/${d.getDate()} ${d.getHours()}:${pad(d.getMinutes())}` + (n.done > 0 ? ` ・ ${n.done}問終了時` : ''); };
+async function shrinkImage(file, max = 1600, q = 0.82) {   // 送りやすい大きさの JPEG にする
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+    const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+    const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', q));
+    if (!blob) throw new Error('toBlob');
+    return { type: 'image/jpeg', buf: await blob.arrayBuffer() };
+  } finally { URL.revokeObjectURL(url); }
+}
+function noteAdd(meta, buf, type) {                    // 手元の一覧に足す（同じものは足さない）
+  if (NOTES.some(n => n.id === meta.id)) return false;
+  NOTES.push({ id: meta.id, at: +meta.at || Date.now(), done: Math.max(0, Math.floor(+meta.done) || 0),
+    url: URL.createObjectURL(new Blob([buf], { type: type || 'image/jpeg' })) });
+  NOTES.sort((a, b) => a.at - b.at);
+  return true;
+}
+function noteRemove(id) {
+  const i = NOTES.findIndex(n => n.id === id); if (i < 0) return;
+  URL.revokeObjectURL(NOTES[i].url); NOTES.splice(i, 1);
+}
+const noteMetas = () => NOTES.map(n => ({ id: n.id, at: n.at, done: n.done }));
+/* ---- 配信者 ---- */
+async function notePost(files) {
+  files = files.filter(f => f && /^image\//.test(f.type || 'image/'));
+  if (!files.length) return;
+  if (NOTES.length + files.length > NOTE_MAX) { toast(`ノートは${NOTE_MAX}枚までです。古いものを消してください`, 3500); return; }
+  $('#noteBtn').classList.add('busy');
+  let ok = 0;
+  for (const f of files) {
+    try {
+      const { type, buf } = await shrinkImage(f);
+      const meta = { id: 'note-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), at: Date.now(), done: Math.max(0, C.n - 1) };
+      await idbPut(meta.id, { type, buf });
+      noteAdd(meta, buf, type);
+      writeJSON(NOTEKEY, noteMetas());
+      liveBroadcast(Object.assign({ t: 'note', type, buf }, meta));
+      ok++;
+    } catch (_) {}
+  }
+  $('#noteBtn').classList.remove('busy');
+  noteListUI(); notesUI();
+  if (ok) toast(live.viewers.size ? `ノートを投稿しました（視聴者 ${live.viewers.size}人に送りました）` : 'ノートを投稿しました（視聴者が入ると届きます）', 2500);
+  else toast('写真を読み込めませんでした');
+}
+async function noteDelete(id) {
+  noteRemove(id); idbDel(id).catch(() => {});
+  writeJSON(NOTEKEY, noteMetas());
+  liveBroadcast({ t: 'notedel', id });
+  noteListUI(); notesUI();
+}
+async function initNotes() {
+  for (const m of readJSON(NOTEKEY) || []) {
+    try { const rec = await idbGet(m.id); if (rec && rec.buf) noteAdd(m, rec.buf, rec.type); } catch (_) {}
+  }
+  writeJSON(NOTEKEY, noteMetas());
+  noteListUI();
+}
+async function liveSendNotes(conn, have) {             // 視聴者がまだ持っていないノートだけ送る
+  const has = new Set(Array.isArray(have) ? have : []);
+  try { conn.send({ t: 'notelist', ids: NOTES.map(n => n.id) }); } catch (_) { return; }
+  for (const n of NOTES.slice()) {
+    if (has.has(n.id)) continue;
+    try {
+      const rec = await idbGet(n.id);
+      if (rec && rec.buf && conn.open) conn.send({ t: 'note', id: n.id, at: n.at, done: n.done, type: rec.type, buf: rec.buf });
+    } catch (_) {}
+  }
+}
+function noteListUI() {
+  const list = $('#noteList'); if (!list) return;
+  list.textContent = '';
+  $('#notesTotal').textContent = NOTES.length ? `${NOTES.length}枚` : 'まだありません';
+  $('#notesClear').classList.toggle('hidden', !NOTES.length);
+  $('#notesSee').classList.toggle('hidden', !NOTES.length);
+  NOTES.slice().reverse().forEach(n => {
+    const el = document.createElement('div'); el.className = 'ni';
+    el.innerHTML = '<img alt=""><button type="button" aria-label="このノートを消す">×</button><div class="tm"></div>';
+    el.querySelector('img').src = n.url;
+    { const d = new Date(n.at); el.querySelector('.tm').textContent = `${d.getHours()}:${pad(d.getMinutes())}`; }
+    el.querySelector('img').addEventListener('click', () => noteOpen(NOTES.indexOf(n)));
+    el.querySelector('button').addEventListener('click', () => { if (confirm('このノートを消しますか？（視聴者の画面からも消えます）')) noteDelete(n.id); });
+    list.appendChild(el);
+  });
+}
+['#noteIn', '#noteIn2'].forEach(id => $(id).addEventListener('change', e => {
+  const f = [...e.target.files]; e.target.value = '';
+  // 写真を撮るとカメラが止まることがあるので、止まっていたら起動し直す（マイクも同じ）
+  const tr = stream && stream.getVideoTracks()[0];
+  if (!WATCH && tr && tr.readyState === 'ended') startCamera();
+  if (live.peer && S.live.mic && live.mic && live.mic.readyState === 'ended') micRetry();
+  notePost(f);
+}));
+$('#notesSee').addEventListener('click', () => notesShow(true));
+$('#notesClear').addEventListener('click', () => {
+  if (!confirm('ノートをすべて消しますか？（視聴者の画面からも消えます）')) return;
+  NOTES.slice().forEach(n => { noteRemove(n.id); idbDel(n.id).catch(() => {}); });
+  writeJSON(NOTEKEY, []); liveBroadcast({ t: 'noteclr' });
+  noteListUI(); notesUI();
+});
+/* ---- 視聴者：受け取る ---- */
+function viewerNote(msg) {
+  if (msg.t === 'notelist') {                          // 配信者の手元で消えたものを外す
+    const keep = new Set(msg.ids || []);
+    NOTES.filter(n => !keep.has(n.id)).forEach(n => noteRemove(n.id));
+    notesUI(); return;
+  }
+  if (msg.t === 'notedel') { noteRemove(msg.id); notesUI(); return; }
+  if (msg.t === 'noteclr') { NOTES.slice().forEach(n => noteRemove(n.id)); notesUI(); return; }
+  if (msg.t !== 'note' || !msg.buf || typeof msg.id !== 'string') return;
+  if (!noteAdd(msg, msg.buf, msg.type)) return;
+  notesUI();
+  if (Date.now() - notesWelcomeAt > 4000) {            // 入ったときにまとめて届く分は知らせない
+    const b = $('#notesOpen'); b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop');
+    if ($('#notesView').classList.contains('hidden') && $('#noteOne').classList.contains('hidden')) toast('✍️ ノートが届きました');
+  }
+}
+/* ---- 一覧と1枚表示（配信者・視聴者で共通） ---- */
+function notesUI() {
+  const open = !$('#notesView').classList.contains('hidden') || !$('#noteOne').classList.contains('hidden');
+  if (open) notesSeen = NOTES.length;
+  notesSeen = Math.min(notesSeen, NOTES.length);
+  $('#notesOpen').classList.toggle('hidden', !(WATCH && NOTES.length));
+  const fresh = NOTES.length - notesSeen;
+  $('#notesNew').textContent = fresh > 0 ? fresh : '';
+  if (!$('#notesView').classList.contains('hidden')) notesGrid();
+  if (!$('#noteOne').classList.contains('hidden')) { if (!NOTES.length) noteClose(); else noteOpen(Math.min(noteCur, NOTES.length - 1), true); }
+}
+function notesGrid() {
+  const g = $('#notesGrid'); g.textContent = '';
+  $('#notesCount').textContent = NOTES.length ? `${NOTES.length}枚` : '';
+  if (!NOTES.length) { const p = document.createElement('div'); p.className = 'empty'; p.textContent = 'まだノートはありません'; g.appendChild(p); return; }
+  NOTES.slice().reverse().forEach(n => {               // 新しいものが上
+    const b = document.createElement('button'); b.type = 'button';
+    const im = document.createElement('img'); im.alt = 'ノート'; im.src = n.url; im.loading = 'lazy';
+    const c = document.createElement('span'); c.textContent = noteCaption(n);
+    b.append(im, c); b.addEventListener('click', () => noteOpen(NOTES.indexOf(n)));
+    g.appendChild(b);
+  });
+}
+function notesShow(on) {
+  $('#notesView').classList.toggle('hidden', !on);
+  if (on) { notesSeen = NOTES.length; notesGrid(); $('#notesGrid').scrollTop = 0; }
+  else noteClose();
+  notesUI();
+}
+let noteCur = 0, noteZ = 1;
+function noteOpen(i, keepZoom) {
+  if (i < 0 || i >= NOTES.length) return;
+  const changed = i !== noteCur || $('#noteOne').classList.contains('hidden');
+  noteCur = i; const n = NOTES[i];
+  if (!keepZoom || changed) { noteZ = 1; }
+  $('#noteOne').classList.remove('hidden');
+  if ($('#noteImg').src !== n.url) $('#noteImg').src = n.url;
+  $('#noteScroll').className = noteZ > 1 ? 'z' + noteZ : '';
+  if (changed) $('#noteScroll').scrollTo(0, 0);
+  $('#noteIdx').textContent = `${i + 1} / ${NOTES.length}`;
+  $('#noteCap').textContent = noteCaption(n);
+  $('#noteZoom').textContent = noteZ >= 3 ? '元の大きさ' : '拡大';
+  $('#notePrev').disabled = i <= 0; $('#noteNext').disabled = i >= NOTES.length - 1;
+  notesSeen = NOTES.length; $('#notesNew').textContent = '';
+}
+function noteClose() { $('#noteOne').classList.add('hidden'); }
+$('#notesOpen').addEventListener('click', () => notesShow(true));
+$('#notesClose').addEventListener('click', () => notesShow(false));
+$('#noteBack').addEventListener('click', () => { noteClose(); if ($('#notesView').classList.contains('hidden')) notesShow(true); });
+$('#notePrev').addEventListener('click', () => noteOpen(noteCur - 1));
+$('#noteNext').addEventListener('click', () => noteOpen(noteCur + 1));
+$('#noteZoom').addEventListener('click', () => {
+  const sc = $('#noteScroll'), fx = (sc.scrollLeft + sc.clientWidth / 2) / (sc.scrollWidth || 1), fy = (sc.scrollTop + sc.clientHeight / 2) / (sc.scrollHeight || 1);
+  noteZ = noteZ >= 3 ? 1 : noteZ + 1;
+  sc.className = noteZ > 1 ? 'z' + noteZ : '';
+  $('#noteZoom').textContent = noteZ >= 3 ? '元の大きさ' : '拡大';
+  sc.scrollLeft = fx * sc.scrollWidth - sc.clientWidth / 2; sc.scrollTop = fy * sc.scrollHeight - sc.clientHeight / 2;   // 見ていたところを中心に拡大
+});
+(() => {                                               // 拡大していないときは、左右になぞって前後のノートへ
+  let sx = 0, sy = 0, st = 0;
+  const sc = $('#noteScroll');
+  sc.addEventListener('touchstart', e => { if (e.touches.length !== 1) { st = 0; return; } sx = e.touches[0].clientX; sy = e.touches[0].clientY; st = Date.now(); }, { passive: true });
+  sc.addEventListener('touchend', e => {
+    if (!st || noteZ > 1 || Date.now() - st > 700) return;
+    const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy;
+    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) noteOpen(noteCur + (dx < 0 ? 1 : -1));
+  });
+})();
+
 /* ---------- 起動 ---------- */
 applyStyle(); applyVideo(); render();
 keepAwake();
@@ -2185,6 +2439,7 @@ else {
   startCamera();
   liveUI('off');
   scListUI();
+  initNotes();
   if (firstVisit) { save(); openPanel(); }
 }
 })();
