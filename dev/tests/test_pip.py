@@ -54,6 +54,15 @@ async def main():
                 check("viewer: failure shown as toast", await v.evaluate("document.getElementById('toast').textContent.includes('小さい画面')"))
         else:
             check("viewer: PiP button hidden when unsupported", not await v.is_visible("#pipBtn"))
+        # ページから離れたら自動で小さい画面にする（離れたことを作り出して、小さい画面を頼んだかを見る）
+        check("viewer: autopictureinpicture set", await v.evaluate("document.getElementById('video').hasAttribute('autopictureinpicture') && document.getElementById('video').autoPictureInPicture === true"))
+        await v.evaluate("""(() => { const vd = document.getElementById('video'); window.__pipAsk = 0;
+          vd.requestPictureInPicture = () => { window.__pipAsk++; return Promise.resolve(); };
+          Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+          document.dispatchEvent(new Event('visibilitychange')); })()""")
+        asked = await v.evaluate("window.__pipAsk")
+        check("viewer: leaving the page asks for PiP" if supported else "viewer: leaving the page (PiP unsupported) does nothing", asked == (1 if supported else 0), asked)
+        await v.evaluate("Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' })")
         check("no page errors", not errs, errs)
         await b.close()
     if proc: proc.terminate()

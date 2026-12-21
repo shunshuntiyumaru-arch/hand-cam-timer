@@ -3012,8 +3012,23 @@ async function pipToggle() {
   }
   finally { setTimeout(pipUI, 300); }
 }
+/* ページから離れたら（ほかのアプリやホーム画面に切り替えたら）自動で小さい画面にする。
+   ブラウザが自分で切り替える方式（autoPictureInPicture・autopictureinpicture）に加えて、離れた瞬間にこちらからも頼む。
+   iPhone は「設定 → 一般 → ピクチャ・イン・ピクチャ → 自動的に開始」がオンのときだけ切り替えることがある */
+function pipAuto() {
+  if (!WATCH || inPip() || !pipOk()) return;
+  const rs = video.srcObject;
+  if (!rs || !rs.getVideoTracks().length || video.paused || !document.body.classList.contains('synced')) return;
+  try {
+    if (video.webkitSupportsPresentationMode && video.webkitSupportsPresentationMode('picture-in-picture')) video.webkitSetPresentationMode('picture-in-picture');
+    else if (video.requestPictureInPicture) video.requestPictureInPicture().catch(() => {});
+  } catch (_) {}
+}
 if (WATCH) {
   video.autoPictureInPicture = true;                   // 対応しているブラウザでは、ほかのアプリに切り替えると自動で小さい画面になる
+  video.setAttribute('autopictureinpicture', '');
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') pipAuto(); });
+  window.addEventListener('pagehide', pipAuto);
   $('#pipBtn').addEventListener('click', pipToggle);
   ['enterpictureinpicture', 'leavepictureinpicture', 'webkitpresentationmodechanged', 'loadedmetadata', 'emptied'].forEach(ev => video.addEventListener(ev, pipUI));
   setInterval(pipUI, 2000);
