@@ -81,6 +81,14 @@ body.onair:not(.viewer) #liveBadge{display:flex}
 .dot{width:8px;height:8px;border-radius:50%;background:#ff3b5c;flex:none}
 body.onair .dot{animation:pulse 1.6s ease-in-out infinite}
 @keyframes pulse{50%{opacity:.35}}
+body.tile>*:not(#stage){display:none!important}
+body.tile #soundBtn,body.tile #hostWatch,body.tile #liveBadge,body.tile #chat,body.tile #scBig{display:none!important}
+body.tile #camMsg{font-size:12px;padding:6px}body.tile #camMsg button,body.tile #watchPass{display:none!important}
+#roomTiles{position:fixed;left:8px;bottom:calc(76px + env(safe-area-inset-bottom));z-index:40;display:flex;gap:6px;pointer-events:none}
+#roomTiles:empty,body.edit #roomTiles{display:none}
+.rtile{position:relative;width:26vw;aspect-ratio:9/16;background:#000;border-radius:10px;overflow:hidden;border:1px solid rgba(255,255,255,.3)}
+.rtile iframe{width:100%;height:100%;border:0;pointer-events:none}
+.rtile .snd{position:absolute;left:4px;bottom:4px;pointer-events:auto;padding:3px 7px;border-radius:12px;border:0;background:rgba(0,0,0,.6);color:#fff;font-size:13px}
 body.viewer #gear,body.viewer #panel{display:none!important}
 body.viewer .overlay{pointer-events:none}
 body.viewer:not(.synced) .overlay{visibility:hidden}
@@ -563,6 +571,7 @@ p[data-guide],li[data-guide]{position:relative;padding-right:30px}
   </svg>
 </button>
 <div id="toast"></div>
+<div id="roomTiles"></div>
 
 <div id="panel">
   <div class="phead">
@@ -720,6 +729,12 @@ p[data-guide],li[data-guide]{position:relative;padding-right:30px}
       <div class="sctotal"><span id="notesTotal"></span><button type="button" class="linkbtn hidden" id="notesSee">見る</button><button type="button" class="linkbtn hidden" id="notesClear">全部消す</button></div>
       <div class="notelist" id="noteList"></div>
 
+      <details class="postbox" id="roomBox"><summary>みんなで勉強（β）— ほかの人の配信を小さく並べる</summary>
+        <p class="note">仲間3人までの視聴用リンクとパスワードを入れると、その人たちの配信をこの画面の下に小さく並べます（音は初期状態でオフ。🔇を押すとその人の声が出ます）。自分の配信は今までどおりで、仲間はあなたの配信を見る側にもなります（仲間も同じように設定すると、お互いに見られます）。端末とモバイル回線への負荷が増えるので、重いときは「使う」を外すと元に戻ります。</p>
+        <label class="chk"><input type="checkbox" id="roomOn">使う</label>
+        <div id="roomRows"></div>
+        <div class="row"><button type="button" id="roomSave">保存して反映</button></div>
+      </details>
       <h3 class="calh">応援（PayPay）</h3>
       <div class="sctotal"><span id="scTotal"></span><button type="button" class="linkbtn hidden" id="scClear">記録を消す</button></div>
       <div class="coinline" id="coinList"></div>
@@ -851,6 +866,7 @@ function merge(def, obj) {
 function readJSON(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (_) { return null; } }
 function writeJSON(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} }
 const WATCH = (location.hash.match(/[#&]watch=([\w-]+)/) || [])[1] || null;   // 視聴モード
+const TILE = !!WATCH && /[#&]tile=1/.test(location.hash);   // みんなで勉強（β）：ほかの人の配信を小さく並べるための視聴（画面の部品は出さず、音は出さない）
 const POST = (m => m ? { id: m[1], key: m[2] } : null)(location.hash.match(/[#&]post=([\w-]+)\.([a-z0-9]+)/));   // ノート投稿用（iPad など）
 const savedS = WATCH ? null : readJSON(KEY);
 const firstVisit = !WATCH && !savedS;
@@ -1643,7 +1659,7 @@ $('#unwipeBtn').addEventListener('click', () => { S.ui.hiddenGuides = []; save()
    配信する側：カメラ映像（と声）を視聴者ごとに直接送り、タイマー・問題数・文字・画像の状態はデータで送る。
    視聴する側：同じページを #watch=ID で開き、受け取った状態でタイマーなどを描き直す（文字がにじまない）。
    待ち合わせ（最初に互いを見つける）だけ PeerJS の公開サーバーを使う。映像と声は暗号化されて直接届く。 */
-const LIVE_MAX = 5;                                    // 視聴は3人程度を想定。念のため5人で打ち切る
+const LIVE_MAX = 8;                                    // 視聴は3人程度を想定。みんなで勉強（β）で仲間の3人も視聴者として入るので8人で打ち切る
 const LKEY = 'hct-live-v1';
 const SIG = (() => {                                   // テスト用：?sig=127.0.0.1:9000 で待ち合わせサーバーを差し替え
   const m = location.search.match(/[?&]sig=([\w.-]+)(?::(\d+))?/);
@@ -2028,6 +2044,7 @@ document.addEventListener('visibilitychange', () => {
 const PKEY = 'hct-watchpass-v1';                       // 視聴者のスマホに、合ったパスワードを覚えておく
 function startViewer() {
   document.body.classList.add('viewer');
+  if (TILE) document.body.classList.add('tile');
   video.muted = true;
   $('#camStartBtn').textContent = '視聴を始める';
   $('#watchPass').value = (readJSON(PKEY) || {})[WATCH] || '';
@@ -2049,6 +2066,7 @@ function startViewer() {
   });
   $('#watchPass').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) go(); });
   const unmute = () => {                               // iPhone は、画面に触れるまで音を出させてくれない。どこを触っても音が出るようにする
+    if (TILE && !tileSound) return;
     const rs = video.srcObject;
     if (!rs || !rs.getAudioTracks().length) return;
     soundOk = true;
@@ -2064,8 +2082,11 @@ function startViewer() {
 }
 /* 声が届いていれば音を出す。自動で音を出せないとき（iPhone の Safari など）は、音なしで流して「タップで音を出す」を出す */
 let soundOk = false;
+let tileSound = false;
+if (TILE) window.__tileSound = on => { tileSound = !!on; video.muted = !on; video.play().catch(() => {}); };
 function viewerAudio() {
   const rs = video.srcObject; if (!rs) return;
+  if (TILE && !tileSound) { video.muted = true; $('#soundBtn').classList.add('hidden'); video.play().catch(() => {}); return; }
   const hasAudio = rs.getAudioTracks().length > 0;
   if (!hasAudio) { video.muted = true; $('#soundBtn').classList.add('hidden'); video.play().catch(() => {}); return; }
   if (!video.muted && !video.paused) { $('#soundBtn').classList.add('hidden'); return; }   // もう音ありで流れている
@@ -3592,12 +3613,48 @@ function startPoster() {
   connect();
 }
 
+/* ---------- みんなで勉強（β）：仲間の配信を、視聴モードのページ（部品なし）として小さく並べる ---------- */
+const ROOMKEY = 'hct-room-v1', ROOM_MAX = 3;
+function roomCfg() { const c = readJSON(ROOMKEY) || {}; return { on: !!c.on, m: Array.isArray(c.m) ? c.m.slice(0, ROOM_MAX) : [] }; }
+const roomId = t => { const x = String(t || ''); const m = x.match(/watch=([\w-]+)/) || x.match(/^\s*(hct-[a-z0-9]+)\s*$/); return m ? m[1] : ''; };
+function roomRender() {
+  const box = $('#roomTiles'); box.textContent = '';
+  const c = roomCfg(); if (!c.on || WATCH || POST) return;
+  const pw = readJSON(PKEY) || {};
+  c.m.forEach(x => {
+    const id = roomId(x.link); if (!id || id === liveId()) return;
+    if (x.pass) pw[id] = x.pass;
+    const t = document.createElement('div'); t.className = 'rtile';
+    const f = document.createElement('iframe'); f.setAttribute('allow', 'autoplay'); f.setAttribute('title', 'ほかの人の配信');
+    f.src = location.pathname + location.search + '#watch=' + id + '&tile=1';
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'snd'; b.textContent = '🔇';
+    let on = false;
+    b.addEventListener('click', () => { on = !on; b.textContent = on ? '🔊' : '🔇'; try { f.contentWindow.__tileSound && f.contentWindow.__tileSound(on); } catch (_) {} });
+    t.append(f, b); box.appendChild(t);
+  });
+  writeJSON(PKEY, pw);
+}
+function roomUI() {
+  const c = roomCfg(); $('#roomOn').checked = c.on;
+  const rows = $('#roomRows'); rows.textContent = '';
+  for (let i = 0; i < ROOM_MAX; i++) {
+    const m = c.m[i] || {}, r = document.createElement('div'); r.className = 'row';
+    r.innerHTML = '<input type="text" class="rl" placeholder="仲間の視聴用リンク" autocomplete="off" autocapitalize="off" spellcheck="false" style="flex:2"><input type="text" class="rp" placeholder="パスワード" autocomplete="off" autocapitalize="off" spellcheck="false" style="flex:1">';
+    r.querySelector('.rl').value = m.link || ''; r.querySelector('.rp').value = m.pass || ''; rows.appendChild(r);
+  }
+}
+$('#roomSave').addEventListener('click', () => {
+  const m = [...$('#roomRows').children].map(r => ({ link: r.querySelector('.rl').value.trim(), pass: r.querySelector('.rp').value })).filter(x => roomId(x.link));
+  writeJSON(ROOMKEY, { on: $('#roomOn').checked, m }); roomRender(); toast($('#roomOn').checked ? '反映しました（設定を閉じると下に並びます）' : '使わない設定にしました', 2500);
+});
+
 /* ---------- 起動 ---------- */
 applyStyle(); applyVideo(); render();
 keepAwake();
 if (WATCH) startViewer();
 else if (POST) startPoster();
 else {
+  roomUI(); roomRender();
   giftCostLoad();
   applyGuides(); syncUI();
   initImages();
