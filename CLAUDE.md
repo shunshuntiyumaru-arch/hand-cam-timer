@@ -15,7 +15,7 @@ iPhoneのSafariでこのページを開き、LINEの「画面シェア」で流�
 - main への反映（公開）はユーザーの許可を待たなくてよい（2026-12-21 にユーザーが許可）。テストが全部通ったら作業ブランチと main に push し、反映したことをあとで伝える
 - 変更したら `dev/tests` のテストを実行してから push する
   - 起動：リポジトリ直下で `python3 -m http.server 8765`
-  - 実行：`python3 dev/tests/test_page.py` / `test_eta.py` / `test_tap.py` / `test_guides.py` / `test_zoom.py` / `test_text.py` / `test_live.py` / `test_chat.py` / `test_audio.py` / `test_viewer_msg.py` / `test_dup.py` / `test_reconnect.py` / `test_remember.py` / `test_notes.py` / `test_gift.py` / `test_pip.py` / `test_orient.py` / `test_watchers.py` / `test_keyboard.py` / `test_likes.py` / `test_post.py` / `test_admin.py` / `test_calendar.py` / `test_syslog.py` / `test_support.py` / `test_ice.py` / `test_room.py` / `test_roompass.py` / `test_caption.py` / `test_giftsound.py`（Playwright と Chrome の仮カメラを使う）
+  - 実行：`python3 dev/tests/test_page.py` / `test_eta.py` / `test_tap.py` / `test_guides.py` / `test_zoom.py` / `test_text.py` / `test_live.py` / `test_chat.py` / `test_audio.py` / `test_viewer_msg.py` / `test_dup.py` / `test_reconnect.py` / `test_remember.py` / `test_notes.py` / `test_gift.py` / `test_pip.py` / `test_orient.py` / `test_watchers.py` / `test_keyboard.py` / `test_likes.py` / `test_post.py` / `test_admin.py` / `test_calendar.py` / `test_syslog.py` / `test_support.py` / `test_ice.py` / `test_room.py` / `test_roompass.py` / `test_caption.py` / `test_giftsound.py` / `test_giftsound_admin.py`（Playwright と Chrome の仮カメラを使う）
 
 ## 実装済みの機能
 - カメラ：外カメラ／内カメラ・レンズの切り替え、反転、ズーム、表示の合わせ方。LINEから戻ったときにカメラが止まっていたら自動で再起動
@@ -147,6 +147,15 @@ iPhoneのSafariでこのページを開き、LINEの「画面シェア」で流�
   - 選んだ音源は、先頭の無音を除いた最初の2秒を、モノラル24kHzの WAV（100KB ほど）に作り直し、音量をそろえて端末に保存（IndexedDB `giftsnd`。リポジトリには入れない）。視聴者には入ったときと変えたときに1回だけ送り（`gsnd`）、ギフトのたびには各自の端末が鳴らす。選んでいなければプログラムで作った音
   - 配信者側は、ギフトのときは「ピロン」の代わりにこの音（オフなら「音でも知らせる」に従って「ピロン」）。重なるのは4つまで。画面に一度も触れていない視聴者では鳴らない（iPhone の決まり）。視聴者側は `navigator.audioSession.type='playback'` で消音モードでも鳴るようにしている
   - `test_giftsound.py` で確認。**実機で鳴るか・配信者のスピーカーの音をマイクが拾って視聴者に二重に聞こえないかは未確認**
+- 2026-12-22（字幕の変更）：配信者側の「字幕を表示する」をなくし、視聴者だけが選ぶ形にした（ユーザーの希望）。視聴者の左上の「字幕を出す／消す」（最初はオフ。localStorage `hct-capon-v1`＝'1' でオン）。視聴者は hello の `cap` と `capwant` で配信者に伝え、配信者の端末は、出している人が1人でもいる間だけ声を文字にする（文字もその人たちにだけ送る）。配信者の画面には字幕を出さない
+  - ボタンは、配信の「音声」がオンで、配信者のブラウザが音声認識に対応しているときだけ出る。声が止まる・許可されないなどで失敗したら、その配信の間はボタンを消し、配信を始め直すとまた試す。配信画面には、マイクの音が Apple などに送られることがあるという注意だけを残した
+  - **実機で未確認**：視聴者の操作で配信者の iPhone の音声認識を始めるので、配信者の画面に許可を求める表示が出るか、断られて始まらないか
+- 2026-12-22（ギフトの音の変更）：音を管理サイトからギフトごとに決められるようにした
+  - 標準：管理サイトの「🎁 ギフトの音（全配信の標準）」。Firestore の `giftsounds/{ギフトのid または all}` に {name, ver, wav（bytes）} を置く。変えるか「なくす」までそのまま。配信者の端末が、ページを開いたとき・配信を始めたとき・管理サイトで変えたときに読み、変わったものだけ取りに行って IndexedDB `giftsnd-std` に控える。だれでも読めるが、書けるのは管理者だけ
+  - 個別：配信ごとの枠の「ギフトの音（この配信者だけ）」。配信者の端末に直接送り、その端末に残る（IndexedDB `giftsnd-own`）
+  - 鳴らす順：個別 → 標準（そのギフト）→ 配信画面で選んだ音 → 標準の「ほかのギフト全部」→ プログラムで作った音。配信画面の選ぶ欄とオンオフはそのまま残した
+  - **ルールの更新が必要**：`dev/firebase/firestore.rules` に `giftsounds` を足した。Firebase コンソールに貼って公開しないと、標準は保存できない（個別は貼らなくても使える）
+  - `test_giftsound_admin.py`（エミュレーター。配信3つ＋視聴者3人＋管理サイト）で確認。本番の Firestore・実機は未確認。ギフトの種類を変えたら `admin.html` の `GS_GIFTS` もそろえる
 ## まだ確認できていないこと（実機テストが必要）
 - iPhoneのSafariでカメラを使いながら、LINEの画面シェアをする組み合わせ。LINEが裏に回ったときにSafariがカメラを使えるか、通話の音声に影響しないか
 - 実機でのタップ修正の効き具合

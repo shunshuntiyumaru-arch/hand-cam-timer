@@ -149,9 +149,6 @@ body.capon #cap.on{display:block}
 body.viewer #cap{right:calc(10px + env(safe-area-inset-right));bottom:calc(64px + env(safe-area-inset-bottom))}
 body.capon.viewer:not(.capoff) #chat{bottom:calc(124px + env(safe-area-inset-bottom))}
 body.capon.viewer:not(.capoff) #notesOpen{bottom:calc(124px + env(safe-area-inset-bottom))}
-body.capon:not(.viewer):not(.edit) #chat{bottom:calc(100px + env(safe-area-inset-bottom))}
-body.hostchat:not(.viewer) #cap{bottom:calc(66px + env(safe-area-inset-bottom))}
-body.hostchat.capon:not(.viewer):not(.edit) #chat{bottom:calc(148px + env(safe-area-inset-bottom))}
 body.capoff #cap,body.edit #cap,body.tile #cap{display:none!important}
 #capBtn{position:fixed;left:calc(10px + env(safe-area-inset-left));top:calc(82px + env(safe-area-inset-top));z-index:42;display:none;
   padding:7px 12px;border-radius:999px;border:1px solid rgba(255,255,255,.22);background:rgba(0,0,0,.55);color:#fff;font:inherit;font-size:12px;font-weight:700;white-space:nowrap}
@@ -557,7 +554,7 @@ p[data-guide],li[data-guide]{position:relative;padding-right:30px}
 <button type="button" id="watchers" aria-label="見ている人"><span>👀</span><span id="watchN">0</span>人</button>
 <div id="watchList" class="hidden"></div>
 <button type="button" id="chatHide"><span class="t">コメントを非表示</span><span class="cnt" id="chatHideN"></span></button>
-<button type="button" id="capBtn">字幕を消す</button>
+<button type="button" id="capBtn">字幕を出す</button>
 <button type="button" id="pipBtn" class="hidden" aria-label="小さい画面で見る"><svg width="18" height="14" viewBox="0 0 18 14" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="1" y="1" width="16" height="12" rx="2"/><rect x="9" y="7" width="6" height="4" rx="1" fill="currentColor" stroke="none"/></svg><span>小さい画面</span></button>
 <div id="giftBar"></div>
 <div id="giftFx"></div>
@@ -721,8 +718,7 @@ p[data-guide],li[data-guide]{position:relative;padding-right:30px}
       <label class="chk"><input type="checkbox" id="chkNFlash">コメントが来たら大きく知らせる</label>
       <label class="chk"><input type="checkbox" id="chkNSound">音でも知らせる<span class="gi" data-guide="nsound-mic">（声を届けているときは、配信にも少し入ります）</span></label>
       <label class="chk"><input type="checkbox" id="chkMic">音声</label>
-      <label class="chk"><input type="checkbox" id="chkCap">字幕を表示する</label>
-      <p class="note" data-guide="cap-note">字幕は「音声」がオンのときだけ動きます。声を文字にするために、マイクの音がブラウザの会社（iPhone なら Apple）に送られることがあります。視聴者は自分の画面で字幕を消せます。</p>
+      <p class="note" data-guide="cap-note">視聴者が字幕を出している間は、声を文字にするために、マイクの音がブラウザの会社（iPhone なら Apple）に送られることがあります。</p>
       <p class="note hidden" id="capState" role="status"></p>
       <label class="field">視聴用のリンク<input type="text" id="liveUrl" readonly aria-label="視聴用のリンク"></label>
       <div class="row"><button type="button" id="liveShare">リンクを送る</button><button type="button" id="liveCopy">コピー</button></div>
@@ -879,7 +875,7 @@ const DEFAULTS = {
              eta: true, etaFmt: 'eta', paceMode: 'auto', paceMin: 5 },
   cam: { facing: 'environment', deviceId: '', fit: 'cover', zoom: 1, flipX: false, flipY: false },
   ui: { hideGear: false, seenHint: false, hiddenGuides: [] },
-  live: { mic: true, pass: '', hname: '', nflash: true, nsound: true, cap: false, gsnd: true },
+  live: { mic: true, pass: '', hname: '', nflash: true, nsound: true, gsnd: true },
   images: [],
   texts: []
 };
@@ -1799,7 +1795,6 @@ function liveUI(state, text) {
   $('#chkMicMute').checked = !!(live.mic && !live.mic.enabled);
   $('#micMuteRow').classList.toggle('hidden', !live.mic);
   micState();
-  $('#chkCap').checked = !!S.live.cap;
   $('#chkGsnd').checked = S.live.gsnd !== false;
   $('#chkMic').checked = S.live.mic; $('#chkMic').disabled = state !== 'off';
   $('#chkNFlash').checked = S.live.nflash !== false; $('#chkNSound').checked = S.live.nsound !== false;
@@ -1814,7 +1809,9 @@ async function liveStart() {
   if (!normPass(S.live.pass)) { toast('先に視聴パスワードを決めてください'); $('#inLivePass').focus(); return; }
   liveUI('wait');
   live.likes = likeLoad(); likeCountUI(live.likes);    // 読み込み直したり始め直したりしても、6時間以内なら続きから数える
+  cap.err = false; cap.fails = 0;
   if (S.live.mic && !await micGet()) toast('マイクを使えませんでした。声なしで配信します', 3500);
+  gsndStdLoad();
   livePeer(0);
 }
 /* マイク：取りに行き、止まったら配信画面に知らせる */
@@ -1952,6 +1949,7 @@ function liveAccept(conn) {
     live.viewers.set(conn.peer, v);
     v.vid = /^[a-z0-9]{12,40}$/.test(msg.vid || '') ? msg.vid : '';
     v.name = clip(msg.name, 20) ? viewerName(msg.name) : '';
+    v.capWant = msg.cap === true;
     conn.send({ t: 'welcome' });
     if (v.vid) conn.send({ t: 'coins', n: coinGet(v.vid) });
     if (chatLog.length) conn.send({ t: 'chatlog', list: chatLog });
@@ -1960,10 +1958,10 @@ function liveAccept(conn) {
     conn.send({ t: 'cap', on: cap.on });
     conn.send(gsndMsg());
     conn.send(liveSnapshot());
-    liveSendImages(conn).then(() => liveSendNotes(conn, msg.have));
+    liveSendImages(conn).then(() => gsndSendAll(conn)).then(() => liveSendNotes(conn, msg.have));
     v.call = live.peer.call(conn.peer, liveOutStream());
     if (v.call) v.call.on('close', () => drop());
-    liveUI(live.state);
+    liveUI(live.state); capSync();
     sysJoin(v);
     toast(`視聴者が入りました（${live.viewers.size}人）`, 1800);
   });
@@ -1974,7 +1972,7 @@ function liveAccept(conn) {
     if (v.ok) sysOut(v);
     try { v.call && v.call.close(); } catch (_) {}
     try { conn.close(); } catch (_) {}
-    if (live.state !== 'off') liveUI(live.state);
+    if (live.state !== 'off') { liveUI(live.state); capSync(); }
   };
   v.drop = drop;
   conn.on('close', drop);
@@ -2206,7 +2204,7 @@ function viewerTry() {
   }, 12000);
   conn.on('open', () => {
     clearTimeout(VW.slow);
-    conn.send({ t: 'hello', pass: VW.pass, have: NOTES.map(n => n.id), vid: myVid(), name: localStorage.getItem(NKEY) || '' });
+    conn.send({ t: 'hello', pass: VW.pass, have: NOTES.map(n => n.id), vid: myVid(), name: localStorage.getItem(NKEY) || '', cap: capWanted() });
     clearInterval(VW.ping);
     VW.ping = setInterval(() => { if (conn.open) try { conn.send({ t: 'ping' }); } catch (_) {} }, 3000);
   });
@@ -2233,7 +2231,7 @@ function viewerData(msg) {
   if (msg.t === 'viewers') { viewerWatchers(msg); return; }
   if (msg.t === 'gift') { giftShow(msg); return; }
   if (msg.t === 'cap') { capApply(msg); return; }
-  if (msg.t === 'gsnd') { gsndGot(msg); return; }
+  if (msg.t === 'gsnd' || msg.t === 'gsndg') { gsndGot(msg); return; }
   if (msg.t === 'likes') { viewerLikes(msg); return; }
   if (msg.t === 'bye') { viewerWait('配信が止まりました。再開すると自動でつながります'); return; }
   if (msg.t === 'img') {
@@ -2588,6 +2586,7 @@ function viewerName(n) {
 function liveOnMsg(v, msg) {
   if (msg.t === 'name') { const n = clip(msg.name, 20) ? viewerName(msg.name) : ''; if (n !== v.name) { v.name = n; liveUI(live.state); } return; }
   if (msg.t === 'like') { likeRecv(v, msg.n); return; }
+  if (msg.t === 'capwant') { v.capWant = msg.on === true; capSync(); return; }
   if (msg.t !== 'chat' && msg.t !== 'sc' && msg.t !== 'gift') return;
   const now = Date.now();
   if ((msg.t === 'chat' || msg.t === 'sc') && v.vid && muteBook()[v.vid]) { try { v.conn.send({ t: 'chatng' }); } catch (_) {} return; }   // 管理ページでコメント禁止にされた人
@@ -3106,7 +3105,7 @@ function admSnapshot() {
     online: on.has(i), coins: coinGet(i), likes: Math.floor((live.likeBy || {})[i] || 0),
     mul: Math.floor(+M.by[i]) >= 1 ? Math.floor(+M.by[i]) : 0, muted: !!U[i], banned: !!B[i] }));
   return { t: 'adm', state: live.state, total: live.likes, defMul: M.def, list,
-    gifts: GIFTS.map(g => ({ id: g.id, e: g.e, name: g.name, cost: g.cost, def: GIFT_DEFAULT[g.id] })) };
+    gifts: GIFTS.map(g => ({ id: g.id, e: g.e, name: g.name, cost: g.cost, def: GIFT_DEFAULT[g.id], snd: (gsnd.own[g.id] || {}).name || '' })) };
 }
 let admTimer = 0;
 function admPush(now) {
@@ -3144,6 +3143,8 @@ function admOnMsg(a, msg) {
     writeJSON('hct-push-v1', tg ? { topic: tp, tg } : { topic: tp }); return;
   } else if (msg.t === 'scgot' && typeof msg.id === 'string') {
     scMark(msg.id, msg.on !== false); scListUI();
+  } else if (msg.t === 'gsndset' || msg.t === 'gsndget' || msg.t === 'gstd') {
+    gsndAdm(a, msg); return;
   } else if (msg.t === 'giftcost') {
     const g = GIFTS.find(x => x.id === msg.id); if (!g) return;
     const m = readJSON(GCKEY) || {}, c = Math.floor(+msg.cost);
@@ -3223,7 +3224,7 @@ function giftShow(m) {
   const rr = r;
   rr.t = setTimeout(() => { rr.el.classList.add('out'); setTimeout(() => { rr.el.remove(); if (giftRows.get(key) === rr) giftRows.delete(key); }, 500); }, 4000);
   giftFx(g, m.name);
-  gsndPlay();
+  gsndPlay(g.id);
 }
 function giftFx(g, name) {
   const fx = $('#giftFx'), W = innerWidth, H = innerHeight, rnd = (a, b) => a + Math.random() * (b - a);
@@ -3553,35 +3554,85 @@ if (!WATCH) document.addEventListener('touchend', alertCtx, { capture: true, pas
 
 /* ---------- ギフトの音：届いたら配信者・視聴者の全員の端末で同じ音を鳴らす ----------
    配信者が音源を選ぶと、2秒・モノラルの小さな WAV（100KB ほど）に作り直して端末（IndexedDB 'giftsnd'）に置き、視聴者へ1回だけ送っておく。
-   ギフトのたびに音を送るのではなく、合図だけで各自の端末が鳴らす。選んでいなければ、プログラムで作った音を鳴らす */
-const GSND_SEC = 2, GSND_RATE = 24000, GSND_ID = 'giftsnd';
-const gsnd = { on: true, wav: null, name: '', buf: null, seq: 0, live: 0 };
-const gsndMsg = () => ({ t: 'gsnd', on: S.live.gsnd !== false, buf: S.live.gsnd !== false ? gsnd.wav : null });
+   ギフトのたびに音を送るのではなく、合図だけで各自の端末が鳴らす。
+   ギフトごとの音は管理サイトで決める。鳴らす音は、上から順に最初に見つかったもの：
+     own：この配信者だけの音（管理サイトから直接届き、この端末に残る）
+     std：全配信の標準（Firestore の giftsounds/{ギフト}。この端末にも控えを置き、つながらないときも使う）
+     wav：配信画面で選んだ音 → std.all：標準の「ほかのギフト全部」 → プログラムで作った音 */
+const GSND_SEC = 2, GSND_RATE = 24000, GSND_ID = 'giftsnd', GSND_STD = 'giftsnd-std', GSND_OWN = 'giftsnd-own', GSND_MAX = 400000;
+const gsnd = { on: true, wav: null, name: '', std: {}, own: {}, buf: {}, seq: {}, live: 0 };
+const gsndOf = id => id === 'base' ? gsnd.wav || (gsnd.std.all || {}).wav || null : (gsnd.own[id] || gsnd.std[id] || {}).wav || null;
+const gsndMsg = () => ({ t: 'gsnd', on: S.live.gsnd !== false, buf: S.live.gsnd !== false ? gsndOf('base') : null });
+const gsndBin = b => { if (b && ArrayBuffer.isView(b)) b = b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); return b instanceof ArrayBuffer && b.byteLength < GSND_MAX ? b : null; };
 async function gsndDecode(ab) {
   const ac = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, 1, GSND_RATE);   // 指で触れる前でも読める
   return await ac.decodeAudioData(ab.slice(0));
 }
-async function gsndUse(wav) {                          // 鳴らせる形にして覚える（null なら最初の音）
-  const q = ++gsnd.seq; let b = null;
+async function gsndUse(id, wav) {                      // 鳴らせる形にして覚える（null なら、そのギフトだけの音はなし）
+  const q = gsnd.seq[id] = (gsnd.seq[id] || 0) + 1; let b = null;
   if (wav) try { b = await gsndDecode(wav); } catch (_) {}
-  if (q === gsnd.seq) gsnd.buf = b;
+  if (q === gsnd.seq[id]) gsnd.buf[id] = b;
 }
-function gsndGot(m) {                                  // 視聴者：配信者から届いた音
-  gsnd.on = m.on !== false;
-  let b = m.buf || null;
-  if (b && ArrayBuffer.isView(b)) b = b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
-  gsndUse(b instanceof ArrayBuffer && b.byteLength < 400000 ? b : null);
+function gsndGot(m) {                                  // 視聴者：配信者から届いた音（gsnd＝共通の音とオンオフ、gsndg＝ギフトごとの音）
+  if (m.t === 'gsnd') { gsnd.on = m.on !== false; gsndUse('base', gsndBin(m.buf)); }
+  else if (GIFTS.some(g => g.id === m.id)) gsndUse(m.id, gsndBin(m.buf));
 }
-function gsndPlay(force) {
+/* 配信者：音が変わったものだけ、鳴らす準備をし直して視聴者にも送る（id は 'base' かギフト） */
+async function gsndChanged(ids) {
+  gsndUI();
+  if (S.live.gsnd !== false) ids.forEach(id => liveBroadcast(id === 'base' ? gsndMsg() : { t: 'gsndg', id, buf: gsndOf(id) }));
+  await Promise.all(ids.map(id => gsndUse(id, gsndOf(id))));
+}
+async function gsndSendAll(conn) {                     // あとから入った視聴者に、ギフトごとの音を順に送る
+  for (const g of GIFTS) {
+    if (S.live.gsnd === false || !gsndOf(g.id)) continue;
+    for (let i = 0; i < 300 && conn.open && conn.dataChannel && conn.dataChannel.bufferedAmount > 1e6; i++) await new Promise(r => setTimeout(r, 100));
+    if (!conn.open) return;
+    try { conn.send({ t: 'gsndg', id: g.id, buf: gsndOf(g.id) }); } catch (_) {}
+  }
+}
+/* 標準の音を Firestore から読む。まず名前と版だけを読み、変わったものだけ音を取りに行く */
+let gsndQ = Promise.resolve();
+function gsndStdLoad() { return gsndQ = gsndQ.then(gsndStdRead).catch(() => {}); }
+async function gsndStdRead() {
+  if (!FB_EMU && /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) return;
+  const r = await fetch(FS_BASE + '/giftsounds?pageSize=50&mask.fieldPaths=name&mask.fieldPaths=ver'); if (!r.ok) return;
+  const next = {};
+  for (const d of (await r.json()).documents || []) {
+    const id = d.name.split('/').pop(), ver = fsDec((d.fields || {}).ver) || '', cur = gsnd.std[id];
+    if (id !== 'all' && !GIFTS.some(g => g.id === id)) continue;
+    if (cur && cur.ver === ver) { next[id] = cur; continue; }
+    const q = await fetch(FS_BASE + '/giftsounds/' + id); if (q.status === 404) continue; if (!q.ok) throw new Error('giftsounds ' + q.status);
+    const f = (await q.json()).fields || {}, wav = gsndBin(Uint8Array.from(atob((f.wav || {}).bytesValue || ''), c => c.charCodeAt(0)));
+    if (wav && wav.byteLength) next[id] = { ver: fsDec(f.ver) || '', name: clip(fsDec(f.name), 40), wav };
+  }
+  const ids = [...new Set([...Object.keys(gsnd.std), ...Object.keys(next)])].filter(id => gsnd.std[id] !== next[id]);
+  if (!ids.length) return;
+  gsnd.std = next; idbPut(GSND_STD, { map: next }).catch(() => {});
+  await gsndChanged(ids.map(id => id === 'all' ? 'base' : id));
+}
+/* 管理サイトからの操作：この配信者だけの音を決める・消す・聞く、標準が変わった知らせ */
+async function gsndAdm(a, m) {
+  if (m.t === 'gstd') { gsndStdLoad(); return; }
+  if (!GIFTS.some(g => g.id === m.id)) return;
+  if (m.t === 'gsndget') { try { a.conn.send({ t: 'gsndbuf', id: m.id, buf: gsndOf(m.id) }); } catch (_) {} return; }
+  const wav = gsndBin(m.buf);
+  if (wav) { try { await gsndDecode(wav); } catch (_) { return; } gsnd.own[m.id] = { name: clip(m.name, 40) || '選んだ音源', wav }; }
+  else if (!m.buf) delete gsnd.own[m.id]; else return;
+  idbPut(GSND_OWN, { map: gsnd.own }).catch(() => {});
+  gsndChanged([m.id]); admPush(true);
+}
+function gsndPlay(id, force) {
   if (TILE || POST) return;
   if (!force && !(WATCH ? gsnd.on : S.live.gsnd !== false)) return;
   if (!alertAc || alertAc.state !== 'running' || gsnd.live >= 4) return;   // まだ画面に触れていなければ鳴らさない（あとでまとめて鳴るのを防ぐ）。連打で重なるのは4つまで
   try {
     const t0 = alertAc.currentTime, out = alertAc.createGain(); out.connect(alertAc.destination);
     let end;
-    if (gsnd.buf) {
+    const buf = gsnd.buf[id] || gsnd.buf.base;
+    if (buf) {
       out.gain.value = .8;
-      end = alertAc.createBufferSource(); end.buffer = gsnd.buf; end.connect(out); end.start(t0); end.stop(t0 + GSND_SEC + .1);
+      end = alertAc.createBufferSource(); end.buffer = buf; end.connect(out); end.start(t0); end.stop(t0 + GSND_SEC + .1);
     } else {                                           // 最初の音：きらきらと上がる4音
       out.gain.value = .3;
       [[1047, 0], [1319, .09], [1568, .18], [2093, .27]].forEach(([f, d], i) => {
@@ -3613,24 +3664,35 @@ async function gsndMake(file) {
   return v.buffer;
 }
 function gsndUI() {
+  const own = GIFTS.filter(g => gsndOf(g.id)).map(g => g.e).join('');
   $('#chkGsnd').checked = S.live.gsnd !== false;
-  $('#gsndName').textContent = 'いまの音：' + (gsnd.wav ? gsnd.name : '最初の音（きらきら）');
+  $('#gsndName').textContent = 'いまの音：' + (gsnd.wav ? gsnd.name : (gsnd.std.all || {}).name || '最初の音（きらきら）') + (own ? `　（${own} は別の音）` : '');
   $('#gsndReset').classList.toggle('hidden', !gsnd.wav);
 }
 if (!WATCH && !POST) {
-  idbGet(GSND_ID).then(x => { if (x && x.buf && !gsnd.wav) { gsnd.wav = x.buf; gsnd.name = x.name || '選んだ音源'; gsndUse(x.buf); liveBroadcast(gsndMsg()); } }).catch(() => {}).then(gsndUI);
-  $('#chkGsnd').addEventListener('change', e => { S.live.gsnd = e.target.checked; save(); liveBroadcast(gsndMsg()); });
+  (async () => {                                       // この端末に置いた音を戻してから、標準が変わっていないか確かめる
+    const [w, st, ow] = await Promise.all([GSND_ID, GSND_STD, GSND_OWN].map(k => idbGet(k).catch(() => null)));
+    if (w && w.buf && !gsnd.wav) { gsnd.wav = w.buf; gsnd.name = w.name || '選んだ音源'; }
+    if (st && st.map) gsnd.std = st.map;
+    if (ow && ow.map) gsnd.own = Object.assign({}, ow.map, gsnd.own);
+    await gsndChanged(['base', ...GIFTS.map(g => g.id).filter(gsndOf)]);
+    await gsndStdLoad();
+  })();
+  $('#chkGsnd').addEventListener('change', e => {
+    S.live.gsnd = e.target.checked; save();
+    if (S.live.gsnd) gsndChanged(['base', ...GIFTS.map(g => g.id).filter(gsndOf)]); else liveBroadcast(gsndMsg());
+  });
   $('#gsndPick').addEventListener('click', () => $('#gsndIn').click());
-  $('#gsndTry').addEventListener('click', () => { alertCtx(); setTimeout(() => gsndPlay(true), 60); });
+  $('#gsndTry').addEventListener('click', () => { alertCtx(); setTimeout(() => gsndPlay('base', true), 60); });
   $('#gsndIn').addEventListener('change', async e => {
     const f = e.target.files[0]; e.target.value = ''; if (!f) return;
     if (f.size > 30e6) { toast('ファイルが大きすぎます（30MB まで）', 3500); return; }
     toast('音源を読み込んでいます…');
     let wav; try { wav = await gsndMake(f); } catch (_) { toast('この音源は使えませんでした。mp3 か m4a で試してください', 4000); return; }
-    gsnd.wav = wav; gsnd.name = clip(f.name, 40); await gsndUse(wav); gsndUI(); liveBroadcast(gsndMsg());
+    gsnd.wav = wav; gsnd.name = clip(f.name, 40); await gsndChanged(['base']);
     try { await idbPut(GSND_ID, { type: 'audio/wav', buf: wav, name: gsnd.name }); toast('ギフトの音を変えました'); } catch (_) { toast('音は変えましたが、保存できませんでした。ページを開き直すと元の音に戻ります', 4000); }
   });
-  $('#gsndReset').addEventListener('click', () => { gsnd.wav = null; gsnd.name = ''; gsndUse(null); gsndUI(); idbDel(GSND_ID).catch(() => {}); liveBroadcast(gsndMsg()); toast('最初の音に戻しました'); });
+  $('#gsndReset').addEventListener('click', () => { gsnd.wav = null; gsnd.name = ''; gsndChanged(['base']); idbDel(GSND_ID).catch(() => {}); toast('最初の音に戻しました'); });
 } else if (WATCH && !TILE) {                           // 視聴者：画面に触れたときに音の準備をする（iPhone は触れるまで鳴らせない）
   const ready = () => { try { if (navigator.audioSession && navigator.audioSession.type !== 'playback') navigator.audioSession.type = 'playback'; } catch (_) {} alertCtx(); };   // 消音モードでも動画と同じように鳴るように
   ['touchend', 'click', 'keydown'].forEach(ev => document.addEventListener(ev, ready, { capture: true, passive: true }));
@@ -3829,29 +3891,35 @@ $('#roomSave').addEventListener('click', () => {
 setInterval(() => { if (!WATCH && !POST) roomSync(); }, 15000);
 
 /* ---------- 字幕：配信者の声を、ブラウザの音声認識（Web Speech API）で文字にして視聴者へ送る ----------
-   文字にするのは配信者の端末だけ。視聴者には文字だけが届き、自分の画面で消せる。
+   出すかどうかは視聴者が自分の画面で選ぶ（最初は出さない）。文字にするのは配信者の端末で、出している視聴者が1人でもいる間だけ動かす。
    iPhone では、声の配信と音声認識がマイクを取り合うことがあるので、配信の声が止まったら字幕のほうをやめて声を戻す。
    マイクをミュートしている間は認識も止める（ミュート中の声を文字にして流さないため） */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-const CAP_MAX = 40, CAPOFF_KEY = 'hct-capoff-v1';
+const CAP_MAX = 40, CAPON_KEY = 'hct-capon-v1';
 let capHide = 0;
-function capApply(m) {                                 // 表示（配信者・視聴者の両方）
+function capApply(m) {                                 // 視聴者：届いた文字を出す。on は「この配信で字幕を使えるか」
+  if (m.err && document.body.classList.contains('capon') && capWanted()) toast('字幕を続けられなくなりました', 3000);
   document.body.classList.toggle('capon', !!m.on);
   const el = $('#cap'), x = m.on ? String(m.x || '').slice(-CAP_MAX) : '';
   clearTimeout(capHide);
   el.firstElementChild.textContent = x; el.classList.toggle('on', !!x);
   if (x) capHide = setTimeout(() => el.classList.remove('on'), 6000);
 }
-function capOffSet(off) {
-  document.body.classList.toggle('capoff', off);
-  $('#capBtn').textContent = off ? '字幕を出す' : '字幕を消す';
-  if (off) localStorage.setItem(CAPOFF_KEY, '1'); else localStorage.removeItem(CAPOFF_KEY);
+const capWanted = () => !!WATCH && !TILE && localStorage.getItem(CAPON_KEY) === '1';
+function capBtnUI() {
+  document.body.classList.toggle('capoff', !capWanted());
+  $('#capBtn').textContent = capWanted() ? '字幕を消す' : '字幕を出す';
 }
-$('#capBtn').addEventListener('click', () => capOffSet(!document.body.classList.contains('capoff')));
+$('#capBtn').addEventListener('click', () => {
+  if (capWanted()) localStorage.removeItem(CAPON_KEY); else localStorage.setItem(CAPON_KEY, '1');
+  capBtnUI(); $('#cap').classList.remove('on');
+  if (VW.conn && VW.conn.open) try { VW.conn.send({ t: 'capwant', on: capWanted() }); } catch (_) {}
+});
 function capSay(t) { cap.msg = t; $('#capState').textContent = t; $('#capState').classList.toggle('hidden', !t); }
+const capTell = m => live.viewers.forEach(v => { if (v.capWant && v.conn.open) try { v.conn.send(m); } catch (_) {} });   // 文字は、字幕を出している人にだけ送る
 function capSend(x) {                                  // 途中の文字は0.3秒に1回までにまとめる
   cap.next = x; if (cap.timer) return;
-  const go = () => { cap.timer = 0; if (!cap.on || cap.next === cap.sent) return; cap.sent = cap.next; const m = { t: 'cap', on: true, x: cap.next }; capApply(m); liveBroadcast(m); cap.timer = setTimeout(go, 300); };
+  const go = () => { cap.timer = 0; if (!cap.on || cap.next === cap.sent) return; cap.sent = cap.next; capTell({ t: 'cap', on: true, x: cap.next }); cap.timer = setTimeout(go, 300); };
   go();
 }
 function capStop() {
@@ -3859,22 +3927,18 @@ function capStop() {
   if (rec) try { rec.abort(); } catch (_) {}
 }
 function capFail(t) { cap.err = true; capStop(); capSay(t); capSync(); }
-function capSync() {                                   // いまの設定とマイクの状態に合わせて、始める・止める
+function capSync() {                                   // 見たい人とマイクの状態に合わせて、始める・止める
   if (WATCH || POST) return;
-  const t = live.mic, use = S.live.cap && live.state !== 'off' && !cap.err;
-  const on = !!(use && SR && t);
-  if (on !== cap.on) { cap.on = on; const m = { t: 'cap', on }; capApply(m); liveBroadcast(m); }
-  if (!S.live.cap) { cap.err = false; capStop(); capSay(''); return; }
-  if (!SR) { capSay('このブラウザは声を文字にする機能に対応していません。'); return; }
+  const t = live.mic, on = !!(SR && t && live.state !== 'off' && !cap.err);   // on なら視聴者の画面に「字幕を出す」ボタンが出る
+  if (on !== cap.on) { cap.on = on; liveBroadcast({ t: 'cap', on, err: cap.err }); }
   if (cap.err) return;
-  if (live.state === 'off') { capStop(); capSay(''); return; }
-  if (!t) { capStop(); capSay('「音声」がオフか、マイクを使えていないので、字幕は出ません。'); return; }
+  if (!on || ![...live.viewers.values()].some(v => v.capWant)) { capStop(); capSay(''); return; }
   if (!t.enabled || document.visibilityState !== 'visible') { capStop(); capSay(t.enabled ? '' : 'マイクをミュートしているので、字幕も止めています。'); return; }
   const bad = t.muted || t.readyState === 'ended';
   if (bad && cap.rec && !cap.guard) cap.guard = setTimeout(() => {
     cap.guard = 0;
     if (!cap.rec || !live.mic || !(live.mic.muted || live.mic.readyState === 'ended')) return;
-    capFail('字幕を使うと配信の声が止まったので、字幕をやめて声を戻しました。もう一度試すときは、チェックを入れ直してください。');
+    capFail('字幕を使うと配信の声が止まったので、字幕をやめて声を戻しました。');
     setTimeout(() => { if (live.peer && live.mic && (live.mic.muted || live.mic.readyState === 'ended')) micRetry(); }, 800);
   }, 2000);
   if (!bad) { clearTimeout(cap.guard); cap.guard = 0; if (!cap.rec) capStart(); }
@@ -3884,7 +3948,7 @@ function capStart() {
   const rec = new SR(); cap.rec = rec;
   rec.lang = 'ja-JP'; rec.continuous = true; rec.interimResults = true;
   let last = '';
-  rec.onstart = () => { if (cap.rec === rec) capSay('字幕を出しています。'); };
+  rec.onstart = () => { if (cap.rec === rec) capSay('視聴者が字幕を出しています。'); };
   rec.onresult = e => {
     if (cap.rec !== rec) return;
     cap.fails = 0;
@@ -3900,7 +3964,7 @@ function capStart() {
     if (cap.rec !== rec) return;
     if (e.error === 'not-allowed' || e.error === 'service-not-allowed') capFail('声を文字にする機能が許可されていません。iPhone は「設定 → 一般 → キーボード → 音声入力」をオンにして、ページを読み込み直してください。');
     else if (e.error === 'language-not-supported') capFail('このブラウザは日本語の字幕に対応していません。');
-    else if (e.error !== 'no-speech' && e.error !== 'aborted') { cap.fails++; if (cap.fails >= 5) capFail('声を文字にできませんでした（' + e.error + '）。もう一度試すときは、チェックを入れ直してください。'); }
+    else if (e.error !== 'no-speech' && e.error !== 'aborted') { cap.fails++; if (cap.fails >= 5) capFail('声を文字にできませんでした（' + e.error + '）。'); }
   };
   rec.onend = () => {                                  // しばらく黙っていたり長く続いたりすると勝手に終わるので、始め直す
     if (cap.rec !== rec) return;
@@ -3910,10 +3974,8 @@ function capStart() {
   try { rec.start(); } catch (e) { capFail('字幕を始められませんでした（' + (e && e.name || e) + '）。'); }
 }
 if (!WATCH && !POST) {
-  $('#chkCap').checked = !!S.live.cap;
-  $('#chkCap').addEventListener('change', e => { S.live.cap = e.target.checked; save(); cap.err = false; cap.fails = 0; capSync(); });
   document.addEventListener('visibilitychange', capSync);
-} else capOffSet(localStorage.getItem(CAPOFF_KEY) === '1');
+} else capBtnUI();
 
 /* ---------- 起動 ---------- */
 applyStyle(); applyVideo(); render();

@@ -50,6 +50,16 @@ service cloud.firestore {
       allow get: if doc == 'ice';
       allow create, update, delete: if isAdmin() && doc == 'ice';
     }
+    // ギフトの音の標準（ギフトごとに1件。'all' は決めていないギフト全部）。配信者の端末がログインなしで読む。書けるのは管理者だけ
+    match /giftsounds/{gid} {
+      allow get, list: if true;
+      allow create, update: if isAdmin() && gid.matches('[a-z]{2,20}')
+        && request.resource.data.keys().hasOnly(['name', 'ver', 'wav'])
+        && request.resource.data.name is string && request.resource.data.name.size() <= 60
+        && request.resource.data.ver is string && request.resource.data.ver.size() <= 40
+        && request.resource.data.wav is bytes && request.resource.data.wav.size() <= 200000;
+      allow delete: if isAdmin();
+    }
     // 「みんなで勉強」の部屋。部屋の番号（合言葉から作る）を知っている人だけが、その部屋の「いま配信している人」を載せ・読める（番号の一覧は取れない）
     match /rooms/{rid}/members/{mid} {
       allow get, list, delete: if rid.matches('room-[0-9a-f]{40}');

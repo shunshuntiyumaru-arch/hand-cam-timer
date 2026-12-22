@@ -34,8 +34,12 @@ h1{font-size:18px;margin:0}
 #sups .sup .r{display:flex;gap:8px;flex-wrap:wrap}#sups .sup a{display:inline-block;padding:8px 14px;border-radius:10px;background:#2a7de1;color:#fff;font-weight:800;text-decoration:none}
 #sups .sup.new{animation:supflash 1s 4}@keyframes supflash{50%{background:#4a3a10}}
 #iceBox{background:#1b2230;border:1px solid #2b3447;border-radius:12px;padding:4px 14px 12px;margin-bottom:12px}#iceBox>summary{cursor:pointer;font-weight:800;padding:10px 0}#iceBox .fld{display:block;margin:8px 0;font-size:13px;color:#9aa4b2}#iceBox input{display:block;width:100%;margin-top:4px;padding:10px;border-radius:8px;border:1px solid #3a455c;background:#10151f;color:#fff;font-size:15px}
-#tgBox,#pushBox{background:#1b2230;border:1px solid #2b3447;border-radius:12px;padding:4px 14px 12px;margin-bottom:12px}#tgBox>summary,#pushBox>summary{cursor:pointer;font-weight:800;padding:10px 0}
+#tgBox,#pushBox,#gsBox{background:#1b2230;border:1px solid #2b3447;border-radius:12px;padding:4px 14px 12px;margin-bottom:12px}#tgBox>summary,#pushBox>summary,#gsBox>summary{cursor:pointer;font-weight:800;padding:10px 0}
 #tgBox .fld,#pushBox .fld{display:block;margin:8px 0;font-size:13px;color:#9aa4b2}#tgBox input,#pushBox input{display:block;width:100%;margin-top:4px;padding:10px;border-radius:8px;border:1px solid #3a455c;background:#10151f;color:#fff;font-size:15px}
+/* ギフトの音 */
+.gs{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:9px 0;border-top:1px solid rgba(255,255,255,.08)}
+.gs .g{font-weight:700;min-width:7.5em}.gs .n{flex:1;min-width:8em;font-size:13px;color:#99a;overflow-wrap:anywhere}.gs.set .n{color:#86efac;font-weight:700}
+.gs .b{display:flex;gap:6px;margin-left:auto}.gs button{padding:7px 11px;font-size:13px}
 #oldBox{margin-top:14px}#oldBox>summary{cursor:pointer;color:#9aa4b2;font-size:14px;padding:10px 4px}
 .oldbar{padding:4px 0 10px}#olds{opacity:.75}
 .live>summary{list-style:none;display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:14px;font-size:16px;font-weight:800;cursor:pointer}
@@ -81,6 +85,11 @@ h1{font-size:18px;margin:0}
   </div>
   <div id="vMain" class="hidden">
     <div class="top"><h1>🛠 配信の管理</h1><span class="note" id="mainSub"></span><span class="sp"></span><button type="button" id="outBtn">ログアウト</button></div>
+    <details id="gsBox"><summary>🎁 ギフトの音（全配信の標準）</summary>
+      <p class="note">ギフトごとに音を決めると、すべての配信でずっとその音が鳴ります（変えるか戻すまで、そのままです）。先頭の無音を除いた最初の2秒を使います。1人の配信者だけ別の音にするときは、下の配信の枠の「ギフトの音（この配信者だけ）」で決めます。音源はだれでも読める場所に置かれるので、使ってよいものを選んでください。</p>
+      <div id="gsStd"></div>
+    </details>
+    <input type="file" id="gsFile" accept="audio/*,.mp3,.m4a,.wav,.aac" class="hidden">
     <details id="pushBox"><summary>📲 応援が届いたときのスマホ通知（ntfy）</summary>
       <p class="note">スマホに無料アプリ「ntfy」を入れ、下の名前を購読すると、応援が届くたびに通知が来ます（名前・金額・メッセージだけ。リンクは入りません）。タップするとこのサイトが開きます。名前を知っている人は誰でも購読できるので、人に教えないでください。決めた名前は、つながっているすべての配信に自動で伝わります（配信を始めたあとにこのサイトを開いたときも、つながった時点で伝わります）。</p>
       <label class="fld">通知の名前（トピック）<input type="text" id="pushTopic" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
@@ -210,12 +219,13 @@ const MULS = [1, 2, 3, 5, 10, 20, 50, 100];
 const panels = new Map();                                // liveId → panel
 let peer = null;
 function makePanel(info) {
-  const P = { info, conn: null, ok: false, open: false, slow: 0, rows: new Map(), gifts: new Map(), order: '', last: 0 };
+  const P = { info, conn: null, ok: false, open: false, slow: 0, rows: new Map(), gifts: new Map(), snds: new Map(), order: '', last: 0 };
   const el = document.createElement('details'); el.className = 'live';
   el.innerHTML = '<summary><span class="nm"></span><span class="st">つなぎ中</span><span class="meta sp"></span><span class="meta tot"></span></summary>' +
     '<div class="body"><h2>1タップで送れるハートの数（この配信の標準）</h2><div class="bar def"></div>' +
     '<h2>視聴者</h2><div class="list"><div class="none">まだだれもいません</div></div>' +
-    '<h2>ギフトの値段（コイン）</h2><div class="gc"></div></div>';
+    '<h2>ギフトの値段（コイン）</h2><div class="gc"></div>' +
+    '<h2>ギフトの音（この配信者だけ）</h2><div class="gsl"></div></div>';
   P.el = el;
   const send = m => {
     if (P.ok && P.conn && P.conn.open) { try { P.conn.send(m); return true; } catch (_) {} }
@@ -285,6 +295,21 @@ function makePanel(info) {
       r.nm.textContent = `${g.e} ${g.name}`; r.inp.placeholder = String(g.def);
       if (document.activeElement !== r.inp) r.inp.value = String(g.cost);
     });
+    const sb = el.querySelector('.gsl');
+    if (m.gifts && m.gifts[0].snd === undefined) sb.innerHTML = '<div class="none">この配信者がページを読み込み直すと使えます</div>';
+    else (m.gifts || []).forEach(g => {
+      let r = P.snds.get(g.id);
+      if (!r) {
+        if (!P.snds.size) sb.textContent = '';
+        r = gsRow(`${g.e} ${g.name}`, '標準に戻す', {
+          pick: () => gsPick(async (wav, name) => { if (send({ t: 'gsndset', id: g.id, name, buf: wav })) toast('送りました'); }),
+          play: () => { gsAc(); send({ t: 'gsndget', id: g.id }); },
+          reset: () => send({ t: 'gsndset', id: g.id, buf: null })
+        });
+        P.snds.set(g.id, r); sb.appendChild(r.el);
+      }
+      r.show(g.snd, '標準と同じ');
+    });
   };
   P.label = () => {
     el.querySelector('.nm').textContent = (P.info.name || '配信') + '　' + P.info.liveId.replace(/^hct-/, '').slice(0, 5);
@@ -301,6 +326,7 @@ function makePanel(info) {
     c.on('data', m => {
       if (!m || !m.t) return;
       if (m.t === 'adm') { const was = P.ok; P.ok = true; P.last = Date.now(); P.render(m); if (!was) { layout(); pushTell(P); } }
+      if (m.t === 'gsndbuf') gsPlay(m.buf);
       if (m.t === 'badadmin') { P.ok = false; P.dead = true; P.status('操作できません（合言葉が合いません）'); try { c.close(); } catch (_) {} }
     });
     c.on('close', () => { if (P.conn !== c) return; P.ok = false; if (!P.dead) P.status('配信していません'); });
@@ -330,6 +356,79 @@ function ensurePeer() {
   });
 }
 let listTimer = 0, authToken = null, user = null;
+/* ---------- ギフトの音 ----------
+   標準は Firestore の giftsounds/{ギフト} に置き、配信者の端末が読む（管理サイトを開いていなくても効く）。
+   この配信者だけの音は、配信者の端末へ直接送る（その端末に残る）。鳴らす順番は index.html の「ギフトの音」を参照 */
+const GS_GIFTS = [['rose', '🌹 バラ'], ['pencil', '✏️ えんぴつ'], ['onigiri', '🍙 おにぎり'], ['coffee', '☕ コーヒー'], ['fire', '🔥 やる気の炎'], ['fireworks', '🎆 花火'], ['rocket', '🚀 ロケット'], ['crown', '👑 王冠'], ['all', 'ほかのギフト全部']];   // index.html の GIFTS と同じ
+const GS_SEC = 2, GS_RATE = 24000, gsRows = new Map();
+let gsAudio = null, gsCb = null;
+function gsAc() { gsAudio = gsAudio || new (window.AudioContext || window.webkitAudioContext)(); if (gsAudio.state !== 'running') gsAudio.resume().catch(() => {}); return gsAudio; }   // iPhone は、ボタンを押したときに用意しないと鳴らない
+const gsOffline = n => new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, n, GS_RATE);
+async function gsPlay(b) {
+  if (b && ArrayBuffer.isView(b)) b = b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
+  if (!(b instanceof ArrayBuffer)) return;
+  try { const ac = gsAc(), n = ac.createBufferSource(); n.buffer = await gsOffline(1).decodeAudioData(b.slice(0)); n.connect(ac.destination); n.start(); } catch (_) { toast('鳴らせませんでした'); }
+}
+/* 選んだ音源を、先頭の無音を除いて2秒・モノラルの WAV に作り直す（index.html の gsndMake と同じ） */
+async function gsMake(file) {
+  const src = await gsOffline(1).decodeAudioData(await file.arrayBuffer());
+  const ch = []; for (let c = 0; c < src.numberOfChannels; c++) ch.push(src.getChannelData(c));
+  let i0 = 0; while (i0 < src.length && !ch.some(d => Math.abs(d[i0]) > .01)) i0++;
+  if (i0 >= src.length) throw new Error('音が入っていません');
+  const n = Math.max(1, Math.ceil(Math.min(GS_SEC, (src.length - i0) / src.sampleRate) * GS_RATE)), oc = gsOffline(n);
+  const node = oc.createBufferSource(); node.buffer = src; node.connect(oc.destination); node.start(0, i0 / src.sampleRate);
+  const x = (await oc.startRendering()).getChannelData(0);
+  let peak = 0; for (let i = 0; i < n; i++) peak = Math.max(peak, Math.abs(x[i]));
+  const k = peak > 0 ? Math.min(8, .9 / peak) : 1, fade = Math.min(n, Math.round(GS_RATE * .12));
+  const v = new DataView(new ArrayBuffer(44 + n * 2)), str = (o, t) => [...t].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  str(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); str(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, GS_RATE, true); v.setUint32(28, GS_RATE * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36, 'data'); v.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.round(Math.max(-1, Math.min(1, x[i] * k * Math.min(1, (n - i) / fade))) * 32767), true);
+  return v.buffer;
+}
+function gsPick(cb) { gsCb = cb; $('#gsFile').click(); }
+$('#gsFile').addEventListener('change', async e => {
+  const f = e.target.files[0], cb = gsCb; e.target.value = ''; gsCb = null; if (!f || !cb) return;
+  if (f.size > 30e6) { toast('ファイルが大きすぎます（30MB まで）', 3500); return; }
+  toast('音源を読み込んでいます…', 6000);
+  let wav; try { wav = await gsMake(f); } catch (_) { toast('この音源は使えませんでした。mp3 か m4a で試してください', 4000); return; }
+  cb(wav, f.name.trim().slice(0, 40));
+});
+function gsRow(label, resetText, on) {
+  const el = document.createElement('div'); el.className = 'gs';
+  el.innerHTML = '<span class="g"></span><span class="n"></span><span class="b"><button type="button" class="pk">音源を選ぶ</button><button type="button" class="pl hidden">試し聞き</button><button type="button" class="rs hidden"></button></span>';
+  el.querySelector('.g').textContent = label; el.querySelector('.rs').textContent = resetText;
+  [['.pk', on.pick], ['.pl', on.play], ['.rs', on.reset]].forEach(([q, f]) => el.querySelector(q).addEventListener('click', f));
+  return { el, show(name, none) {
+    el.classList.toggle('set', !!name); el.querySelector('.n').textContent = name || none;
+    ['.pl', '.rs'].forEach(q => el.querySelector(q).classList.toggle('hidden', !name));
+  } };
+}
+const gsErr = e => toast(e.status === 403 ? 'ギフトの音を使うには、Firestore のルールを新しいものに貼り直してください' : 'できませんでした（' + (e.status || e.message) + '）', 5000);
+const gsTell = () => panels.forEach(P => { if (P.ok && P.conn && P.conn.open) try { P.conn.send({ t: 'gstd' }); } catch (_) {} });   // 配信中の端末には、すぐ読み直してもらう
+async function gsLoad() {
+  const j = await fs('GET', '/documents/giftsounds?pageSize=50&mask.fieldPaths=name', await user.getIdToken());
+  const names = {}; ((j || {}).documents || []).forEach(d => { names[d.name.split('/').pop()] = fsDec((d.fields || {}).name) || '選んだ音源'; });
+  gsRows.forEach((r, id) => r.show(names[id], id === 'all' ? '最初の音（きらきら）' : '決めていない'));
+}
+GS_GIFTS.forEach(([id, label]) => {
+  const path = '/documents/giftsounds/' + id;
+  const r = gsRow(label, 'なくす', {
+    pick: () => gsPick(async (wav, name) => {
+      try {
+        const u8 = new Uint8Array(wav); let t = ''; for (let i = 0; i < u8.length; i += 8192) t += String.fromCharCode(...u8.subarray(i, i + 8192));
+        await fs('PATCH', path, await user.getIdToken(), { fields: { name: { stringValue: name || '選んだ音源' }, ver: { stringValue: Date.now().toString(36) + Math.random().toString(36).slice(2, 8) }, wav: { bytesValue: btoa(t) } } });
+        toast('標準の音を決めました'); gsTell(); await gsLoad();
+      } catch (e) { gsErr(e); }
+    }),
+    play: async () => {
+      gsAc();
+      try { const j = await fs('GET', path, await user.getIdToken()); if (j) gsPlay(Uint8Array.from(atob(j.fields.wav.bytesValue), c => c.charCodeAt(0)).buffer); } catch (e) { gsErr(e); }
+    },
+    reset: async () => { try { await fs('DELETE', path, await user.getIdToken()); toast('標準の音をなくしました'); gsTell(); await gsLoad(); } catch (e) { gsErr(e); } }
+  });
+  gsRows.set(id, r); $('#gsStd').appendChild(r.el); r.show('', id === 'all' ? '最初の音（きらきら）' : '決めていない');
+});
 /* 応援（PayPay のリンク）。配信者の端末が Firestore に置いたものを読む。新しいものは音と通知でも知らせる */
 const PUSHKEY = 'hct-admpush-v1', TOPIC_RE = /^[A-Za-z0-9_-]{16,64}$/;
 const pushTopic = () => { try { return localStorage.getItem(PUSHKEY) || ''; } catch (_) { return ''; } };
@@ -545,7 +644,7 @@ setInterval(() => { if (user && (!peer || peer.destroyed)) { ensurePeer(); } lay
       const token = await u.getIdToken();
       const me = await fs('GET', '/documents/admins/' + u.uid, token);
       if (!me) { $('#deniedUid').textContent = u.uid; show('vDenied'); return; }
-      show('vMain'); refresh();
+      show('vMain'); refresh(); gsLoad().catch(gsErr);
     } catch (e) { $('#deniedUid').textContent = u.uid; show('vDenied'); }
   });
 })();

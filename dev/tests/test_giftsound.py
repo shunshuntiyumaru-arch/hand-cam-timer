@@ -91,4 +91,4 @@ async def main():
         await b.close()
     if proc: proc.terminate()
     print(f"\n{sum(results)}/{len(results)} passed")
-asyncio.run(main())
+if __name__ == "__main__": asyncio.run(main())
