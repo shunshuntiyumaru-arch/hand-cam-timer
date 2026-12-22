@@ -25,6 +25,7 @@ async def main():
         hctx = await b.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2, is_mobile=True,
                                    has_touch=True, permissions=["camera", "microphone"])
         host = await hctx.new_page(); host.on("pageerror", lambda e: errs.append("host: " + str(e)))
+        prod = []; hctx.on("request", lambda r: prod.append(r.method + " " + r.url) if "firestore.googleapis.com" in r.url else None)
         host.on("dialog", lambda d: asyncio.ensure_future(d.accept()))
         await host.goto(URL); await host.wait_for_timeout(1500)
         if not await host.evaluate("document.body.classList.contains('edit')"):
@@ -111,6 +112,7 @@ async def main():
         await host.uncheck("#scList .scitem input")
         check("coins revoked", await wait_for(a, COIN + " === ''", 8000))
 
+        check("test run never touches the production database", not prod, prod[:3])
         check("no page errors", not errs, errs)
         await b.close()
     if proc: proc.terminate()

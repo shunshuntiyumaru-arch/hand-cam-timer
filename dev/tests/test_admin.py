@@ -102,7 +102,7 @@ async def main():
         adm = await actx.new_page(); adm.on("pageerror", lambda e: errs.append("admin: " + str(e)))
         adm.on("dialog", lambda d: asyncio.ensure_future(d.accept()))
         await adm.goto(ADMIN)
-        check("logged out: login screen", await wait_for(adm, "!document.getElementById('loginBtn').disabled") and await adm.is_visible("#vLogin"))
+        check("logged out: login screen", await wait_for(adm, "!document.getElementById('loginBtn').disabled && !document.getElementById('vLogin').classList.contains('hidden')") and await adm.is_visible("#vLogin"))
         await adm.evaluate("__calTestLogin('u-op', 'op@example.com', 'Op')")
         check("not an admin yet: denied screen with id", await wait_for(adm, "!document.getElementById('vDenied').classList.contains('hidden')", 10000))
         uid = await adm.text_content("#deniedUid")

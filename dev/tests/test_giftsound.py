@@ -31,10 +31,10 @@ async def main():
     proc = ensure_signal_server(); tmp = tempfile.mkdtemp()
     P = lambda x: os.path.join(tmp, x)
     wav, mp3, mp4, mov, bad, silent, mute, long = [P(x) for x in ("tone.wav", "テスト音.mp3", "動画.mp4", "IMG_0001.MOV", "bad.mp3", "silent.wav", "音なし.mp4", "長い.mp4")]
-    tone(wav); tone(P("even.wav"), 0, 2); tone(P("6s.wav"), 0, 6); open(bad, "wb").write(b"not audio" * 100)
+    tone(wav); tone(P("even.wav"), 0, 2); tone(P("12s.wav"), 0, 12); tone(P("6s.wav"), 0, 6); open(bad, "wb").write(b"not audio" * 100)
     vid = ["-f", "lavfi", "-i", "testsrc=size=320x240:rate=30"]; enc = ["-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest"]
     for a in (["-i", wav, mp3], ["-f", "lavfi", "-i", "anullsrc", "-t", "1", silent], [*vid, "-i", wav, *enc, mp4], [*vid, "-i", P("even.wav"), *enc, "-f", "mov", mov],
-              [*vid, "-t", "2", "-c:v", "libx264", "-pix_fmt", "yuv420p", mute], [*vid, "-i", P("6s.wav"), *enc, long]): subprocess.run(["ffmpeg", "-y", "-loglevel", "error", *a], check=True)
+              [*vid, "-t", "2", "-c:v", "libx264", "-pix_fmt", "yuv420p", mute], [*vid, "-i", P("12s.wav"), *enc, long]): subprocess.run(["ffmpeg", "-y", "-loglevel", "error", *a], check=True)
     async with async_playwright() as p:
         b = await p.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"])
         errs = []
@@ -89,8 +89,22 @@ async def main():
             v = [round(at(a, b), 2) for a, b in ((-1.5, -1.2), (-.65, -.53), (-.27, -.23), (-.1, -.06), (.03, .5))]
             check(f"{who}: full volume, then the last 0.5s fades to nothing", v[0] > .6 and abs(v[1] - v[0]) < .06 and .35 * v[0] < v[2] < .65 * v[0] and 0 <= v[3] < .3 * v[0] and 0 <= v[4] < .02, v)
         await h.set_input_files("#gsndIn", long); await wait_for(h, "document.getElementById('gsndName').textContent.includes('長い')", 8000); await h.wait_for_timeout(300)
-        told = "最初の4秒だけ" in await h.text_content("#toast"); await h.wait_for_timeout(500); await clear(); await give(); r = await played()
-        check("6s video: uses the first 4s and says so", told and all(len(x) == 1 and abs(x[0]["sec"] - 4) < .05 for x in r.values()), r["host"])
+        told = "最初の10秒だけ" in await h.text_content("#toast"); await h.wait_for_timeout(500); await clear(); await give(); r = await played()
+        whole = lambda x, sec: len(x) == 1 and x[0]["k"] == "buf" and abs(x[0]["sec"] - sec) < .05 and abs(x[0]["f"] - 440) < 8 and .8 < x[0]["peak"] < .95
+        check("12s video: uses the first 10s and says so", told and all(whole(x, 10) for x in r.values()), r["host"])
+        await h.wait_for_timeout(9500); await h.set_input_files("#gsndIn", P("6s.wav")); await wait_for(h, "document.getElementById('gsndName').textContent.includes('6s.wav')", 8000); await h.wait_for_timeout(300)
+        told = "だけを使います" in await h.text_content("#toast"); await h.wait_for_timeout(500); await clear(); await give(); r = await played()
+        check("6s sound: plays whole, not cut", not told and all(whole(x, 6) for x in r.values()), r["other viewer"])
+        # 4秒を超える音は圧縮する。大きさが上限（200KB）に収まり、元の音との差が小さいこと（音の高さが変わり続ける和音で測る）
+        q = await h.evaluate("""async () => {
+          const R = 24000, N = R * 10, x = new Float32Array(N), v = new DataView(new ArrayBuffer(44 + N * 2)); let a = 0, c = 0;
+          for (let i = 0; i < N; i++) { a += 2 * Math.PI * (200 + 1800 * i / N) / R; c += 2 * Math.PI * 330 / R; x[i] = (.5 * Math.sin(a) + .3 * Math.sin(c)) * (.4 + .6 * Math.abs(Math.sin(i / 3000))); v.setInt16(44 + i * 2, x[i] * 32767, true); }
+          [[0, 0x52494646], [8, 0x57415645], [12, 0x666d7420], [36, 0x64617461]].forEach(([o, t]) => v.setUint32(o, t)); v.setUint32(4, 36 + N * 2, true); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, R, true); v.setUint32(28, R * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); v.setUint32(40, N * 2, true);
+          const g = await import('./giftsound.js?v=2'), r = await g.make(new Blob([v.buffer])), y = g.unpack(r.wav).getChannelData(0); let xy = 0, xx = 0, e = 0, p = 0;
+          for (let i = 0; i < N; i++) { xy += x[i] * y[i]; xx += x[i] * x[i]; } const k = xy / xx;
+          for (let i = 0; i < N; i++) { e += (y[i] - k * x[i]) ** 2; p += (k * x[i]) ** 2; } return { size: r.wav.byteLength, len: y.length / R, snr: Math.round(10 * Math.log10(p / e)) }; }""")
+        check("10s fits the 200KB limit and stays close to the original", q["size"] < 200000 and q["len"] == 10 and q["snr"] > 25, q)
+        await h.wait_for_timeout(5000)
         await h.set_input_files("#gsndIn", mp3); await wait_for(h, "document.getElementById('gsndName').textContent.includes('テスト音')", 8000); await h.wait_for_timeout(4000)
         d = await viewer("じろう"); pages["late viewer"] = d; await d.wait_for_timeout(800)
         await clear(); await give(); r = await played()

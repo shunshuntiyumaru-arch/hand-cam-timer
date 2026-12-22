@@ -9,17 +9,17 @@ from test_giftsound import HOOK
 results = []
 def check(name, cond, extra=""):
     results.append(bool(cond)); print(("PASS " if cond else "FAIL ") + name + (("  " + str(extra)) if extra else ""))
-def tone(path, f):
+def tone(path, f, sec=2):
     with wave.open(path, "wb") as w:
         w.setnchannels(1); w.setsampwidth(2); w.setframerate(24000)
-        w.writeframes(b"".join(struct.pack("<h", int(9000 * math.sin(2 * math.pi * f * i / 24000))) for i in range(24000 * 2)))
+        w.writeframes(b"".join(struct.pack("<h", int(9000 * math.sin(2 * math.pi * f * i / 24000))) for i in range(24000 * sec)))
 SND = "__play.map(x => x.k === 'osc' ? 'osc' : Math.round(x.f / 10) * 10)"
 BUILTIN = ["osc"] * 4
 
 async def main():
     proc = ensure_signal_server(); eproc = ensure_emulators(); clear_emulators(); tmp = tempfile.mkdtemp()
     F = {}
-    for f in (300, 500, 700, 900): F[f] = os.path.join(tmp, f"音{f}.wav"); tone(F[f], f)
+    for f in (300, 500, 700, 900): F[f] = os.path.join(tmp, f"音{f}.wav"); tone(F[f], f, 10 if f == 900 else 2)   # 900 は長い音（圧縮して保存される）
     async with async_playwright() as p:
         b = await p.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"])
         errs = []

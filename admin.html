@@ -90,17 +90,17 @@ h1{font-size:18px;margin:0}
   <div id="vMain" class="hidden">
     <div class="top"><h1>🛠 配信の管理</h1><span class="note" id="mainSub"></span><span class="sp"></span><button type="button" id="outBtn">ログアウト</button></div>
     <details id="gsBox"><summary>🎁 ギフトの音（全配信の標準）</summary>
-      <p class="note">ギフトごとに音を決めると、すべての配信でずっとその音が鳴ります（変えるか戻すまで、そのままです）。動画を選ぶと、音だけを使います。4秒までは全部流れ、最後の0.5秒ほどは小さくなって消えます。1人の配信者だけ別の音にするときは、下の配信の枠の「ギフトの音（この配信者だけ）」で決めます。音はだれでも読める場所に置かれるので、使ってよいものを選んでください。</p>
+      <p class="note">ギフトごとに音を決めると、すべての配信でずっとその音が鳴ります（変えるか戻すまで、そのままです）。動画を選ぶと、音だけを使います。10秒までは全部流れ、最後の0.5秒ほどは小さくなって消えます。1人の配信者だけ別の音にするときは、下の配信の枠の「ギフトの音（この配信者だけ）」で決めます。音はだれでも読める場所に置かれるので、使ってよいものを選んでください。</p>
       <div id="gsStd"></div>
     </details>
     <input type="file" id="gsFile" accept="video/*,audio/*,.mp4,.mov,.mp3,.m4a,.wav,.aac" class="hidden">
-    <details id="pushBox"><summary>📲 応援が届いたときのスマホ通知（ntfy）</summary>
+    <details id="pushBox" class="hidden"><summary>📲 応援が届いたときのスマホ通知（ntfy）</summary>
       <p class="note">スマホに無料アプリ「ntfy」を入れ、下の名前を購読すると、応援が届くたびに通知が来ます（名前・金額・メッセージだけ。リンクは入りません）。タップするとこのサイトが開きます。名前を知っている人は誰でも購読できるので、人に教えないでください。決めた名前は、つながっているすべての配信に自動で伝わります（配信を始めたあとにこのサイトを開いたときも、つながった時点で伝わります）。</p>
       <label class="fld">通知の名前（トピック）<input type="text" id="pushTopic" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
       <div class="oldbar"><button type="button" id="pushGen">ランダムな名前を作る</button> <button type="button" id="pushSave">保存して配信に伝える</button> <button type="button" id="pushTest">テスト送信</button> <button type="button" id="pushOff">通知をやめる</button></div>
       <div class="note" id="pushState"></div>
     </details>
-    <details id="tgBox"><summary>✈️ 応援が届いたときのスマホ通知（Telegram）— ntfy で届かないとき</summary>
+    <details id="tgBox"><summary>✈️ 応援が届いたときのスマホ通知（Telegram）</summary>
       <p class="note">無料アプリ「Telegram」で自分専用のボットを作り、その合言葉（トークン）を入れると、応援が届くたびにそのボットから通知が来ます（名前・金額・メッセージだけ。リンクは入りません）。トークンはこの端末と、つながっている配信者の端末にだけ置き、ページのプログラムには書きません。人に教えないでください。</p>
       <ol class="note" style="padding-left:20px;margin:6px 0">
         <li>Telegram で「@BotFather」を探して開き、<b>/newbot</b> と送る → 名前と、末尾が bot のユーザー名を決める → 出てきた<b>トークン</b>（123456:ABC… の形）をコピー</li>
@@ -113,7 +113,7 @@ h1{font-size:18px;margin:0}
       <div class="oldbar"><button type="button" id="tgFind">チャットIDを自動で入れる</button> <button type="button" id="tgSave">保存して配信に伝える</button> <button type="button" id="tgTest">テスト送信</button> <button type="button" id="tgOff">やめる</button></div>
       <div class="note" id="tgState"></div>
     </details>
-    <details id="iceBox"><summary>🌐 中継サーバー（TURN）— 回線の相性でつながらないとき</summary>
+    <details id="iceBox" class="hidden"><summary>🌐 中継サーバー（TURN）— 回線の相性でつながらないとき</summary>
       <p class="note">視聴者が配信につながらないときに、映像をいったん中継するサーバーです。metered.ca などの無料アカウントで発行した、サーバーのURL・ユーザー名・パスワードを入れて保存すると、配信・視聴のページが次に開かれたときから使います（このサイトのプログラムには書きません）。URL は、カンマで区切って複数入れられます（例：turn:例.metered.live:80,turn:例.metered.live:443?transport=tcp,turns:例.metered.live:443?transport=tcp）。</p>
       <label class="fld">サーバーのURL<input type="text" id="iceUrls" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
       <label class="fld">ユーザー名<input type="text" id="iceUser" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
@@ -416,10 +416,11 @@ const GS_FADE = .5, GS_RATE = 24000, gsRows = new Map();
 let gsAudio = null, gsCb = null;
 function gsAc() { gsAudio = gsAudio || new (window.AudioContext || window.webkitAudioContext)(); if (gsAudio.state !== 'running') gsAudio.resume().catch(() => {}); return gsAudio; }   // iPhone は、ボタンを押したときに用意しないと鳴らない
 const gsOffline = n => new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, n, GS_RATE);
+const gsPacked = ab => ab.byteLength > 8 && new DataView(ab).getUint32(0) === 0x48474131;   // 'HGA1'：4秒を超える音の、圧縮した形（giftsound.js）
 async function gsPlay(b) {
   if (b && ArrayBuffer.isView(b)) b = b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
   if (!(b instanceof ArrayBuffer)) return;
-  try { const ac = gsAc(), n = ac.createBufferSource(), g = ac.createGain(); n.buffer = await gsOffline(1).decodeAudioData(b.slice(0));
+  try { const ac = gsAc(), n = ac.createBufferSource(), g = ac.createGain(); n.buffer = gsPacked(b) ? (await import('./giftsound.js?v=2')).unpack(b) : await gsOffline(1).decodeAudioData(b.slice(0));
     const t0 = ac.currentTime, t1 = t0 + n.buffer.duration, fade = Math.min(GS_FADE, n.buffer.duration / 3);   // 配信のときと同じ鳴り方（index.html の gsndPlay）
     g.gain.setValueAtTime(.8, t0); g.gain.setValueAtTime(.8, t1 - fade); g.gain.linearRampToValueAtTime(0, t1); n.connect(g).connect(ac.destination); n.start(t0); } catch (_) { toast('鳴らせませんでした'); }
 }
@@ -428,9 +429,9 @@ $('#gsFile').addEventListener('change', async e => {
   const f = e.target.files[0], cb = gsCb; e.target.value = ''; gsCb = null; if (!f || !cb) return;
   if (f.size > 100e6) { toast('ファイルが大きすぎます（100MB まで）', 3500); return; }
   toast('音を取り出しています…', 8000);
-  let r; try { r = await (await import('./giftsound.js?v=1')).make(f); }
+  let r; try { r = await (await import('./giftsound.js?v=2')).make(f); }
   catch (e) { toast(e.message === 'silent' ? 'このファイルには音が入っていませんでした' : 'このファイルからは音を取り出せませんでした。ほかの動画か mp3 で試してください', 4500); return; }
-  cb(r.wav, f.name.trim().slice(0, 40), r.cut ? '（長いので、最初の4秒だけを使います）' : '');
+  cb(r.wav, f.name.trim().slice(0, 40), r.cut ? '（長いので、最初の10秒だけを使います）' : '');
 });
 function gsRow(label, resetText, on) {
   const el = document.createElement('div'); el.className = 'gs';
@@ -595,8 +596,19 @@ function supChime() {
       const t = supAc.currentTime + i * 0.18; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.3, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.35); o.start(t); o.stop(t + 0.4); });
   } catch (_) {}
 }
+/* 自動テスト（dev/tests）が本番に書き込んでしまった応援。リンクがテスト用の偽物と完全に同じものだけを、開いたときに消す */
+const TEST_LINKS = ['https://pay.paypay.ne.jp/ABCDEF123456', 'https://pay.paypay.ne.jp/abcDEF123456'];
+let supSwept = 0;
+async function supSweep(list, token) {
+  let n = 0;
+  await Promise.all(list.map(async d => { try { await fs('DELETE', '/documents/supports/' + d.doc, token); feeds.supports.docs.delete(d.doc); n++; } catch (_) {} }));
+  if (!n) return;
+  supSwept += n; toast(`テスト用の応援を${supSwept}件消しました`, 4000);
+  supSeen = null; feeds.supports.full = 0; await loadSupports(token);   // 一度に読むのは100件までなので、残りがないか読み直す
+}
 async function loadSupports(token) {
-  const list = (await feed('supports', token)).map(([doc, d]) => Object.assign({}, d, { doc }));
+  const all = (await feed('supports', token)).map(([doc, d]) => Object.assign({}, d, { doc }));
+  const list = all.filter(d => !TEST_LINKS.includes(d.link)), junk = all.filter(d => TEST_LINKS.includes(d.link));
   const fresh = supSeen ? list.filter(d => !supSeen.has(d.doc)) : [];
   supSeen = new Set(list.map(d => d.doc));
   const box = $('#supList'); box.textContent = '';
@@ -620,11 +632,13 @@ async function loadSupports(token) {
     el.querySelector('.nocoin').addEventListener('click', del);
     box.appendChild(el);
   });
+  if (junk.length) supSweep(junk, token).catch(() => {});
   if (fresh.length) {
     supChime(); toast('💴 応援が届きました：' + fresh.map(d => `${d.name} ¥${num(d.amount)}`).join('、'), 5000);
     try { if ('Notification' in window && Notification.permission === 'granted') new Notification('💴 応援が届きました', { body: fresh.map(d => `${d.name} ¥${num(d.amount)}`).join('\n') }); } catch (_) {}
   }
 }
+if (/[?&]all=1\b/.test(location.search)) ['#pushBox', '#iceBox'].forEach(x => $(x).classList.remove('hidden'));   // ふだんは隠している欄（ntfy・中継サーバー）。保存ずみの設定は、隠していても効く
 const QUOTA = '今日の Firestore の無料枠を使い切ったため、読み込めません。日本時間の17時ごろ（夏は16時ごろ）に戻ります。';
 document.addEventListener('visibilitychange', () => { if (!document.hidden && user && $('#vMain').offsetParent) refresh(); });   // 画面に戻ったら、すぐ最新にする
 async function refresh() {

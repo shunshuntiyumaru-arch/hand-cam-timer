@@ -4,7 +4,7 @@ from playwright.async_api import async_playwright
 sys.path.insert(0, "dev/tests")
 from test_live import ensure_signal_server, wait_for
 
-URL = "http://localhost:8765/index.html?sig=127.0.0.1:9000"
+URL = "http://localhost:8765/index.html?sig=127.0.0.1:9000&fb=emu"
 SHOTS = "dev/tests/shots"
 PASS = "革命の部屋"
 LINK = "https://pay.paypay.ne.jp/abcDEF123456"
@@ -14,6 +14,7 @@ def check(name, cond, extra=""):
     print(("PASS " if cond else "FAIL ") + name + (("  " + str(extra)) if extra else ""))
 
 async def main():
+    from test_admin import ensure_emulators; ensure_emulators()   # 応援の記録先（本番には書かない）
     proc = ensure_signal_server()
     async with async_playwright() as p:
         b = await p.chromium.launch(executable_path="/usr/bin/google-chrome", args=[

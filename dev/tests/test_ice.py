@@ -28,7 +28,7 @@ def clear_emulators():
 
 SIGQ = "sig=127.0.0.1:9000&fb=emu"
 URL = f"http://localhost:8765/index.html?{SIGQ}"
-ADMIN = f"http://localhost:8765/admin.html?{SIGQ}"
+ADMIN = f"http://localhost:8765/admin.html?{SIGQ}&all=1"
 PASS = "革命の部屋"
 LINK = "https://pay.paypay.ne.jp/ABCDEF123456"
 results = []

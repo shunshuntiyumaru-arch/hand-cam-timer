@@ -756,7 +756,7 @@ p[data-guide],li[data-guide]{position:relative;padding-right:30px}
       </details>
       <details class="postbox" id="gsndBox"><summary>🎁 ギフトの音</summary>
         <label class="chk"><input type="checkbox" id="chkGsnd">ギフトが届いたら、配信者と視聴者の全員に音を鳴らす</label>
-        <p class="note">動画か音源を選ぶと、その音に変わります（動画は音だけを使います）。4秒までは全部流れ、最後の0.5秒ほどは小さくなって消えます。選んだ音は視聴者のスマホにも送られるので、使ってよいものを選んでください。</p>
+        <p class="note">動画か音源を選ぶと、その音に変わります（動画は音だけを使います）。10秒までは全部流れ、最後の0.5秒ほどは小さくなって消えます。選んだ音は視聴者のスマホにも送られるので、使ってよいものを選んでください。</p>
         <p class="note" id="gsndName"></p>
         <div class="row"><button type="button" id="gsndPick">動画・音源を選ぶ</button><button type="button" id="gsndTry">試し聞き</button><button type="button" class="hidden" id="gsndReset">最初の音に戻す</button></div>
         <input type="file" id="gsndIn" accept="video/*,audio/*,.mp4,.mov,.mp3,.m4a,.wav,.aac" class="hidden">
@@ -2320,7 +2320,9 @@ function fsDec(f) {
   if ('mapValue' in f) return Object.fromEntries(Object.entries(f.mapValue.fields || {}).map(([k, x]) => [k, fsDec(x)]));
   return null;
 }
+const FS_OFF = !FB_EMU && /^(localhost|127\.0\.0\.1)$/.test(location.hostname);   // 手元のテストから、本番のデータに触らない（前に、テストの応援や配信の登録が本番に残った）
 async function fsReq(method, path, token, data) {
+  if (FS_OFF) throw new Error('手元では本番の Firestore を使わない');
   const r = await fetch(`${FS_BASE}/${path}`, {
     method, headers: Object.assign({ 'Content-Type': 'application/json' }, token ? { Authorization: 'Bearer ' + token } : {}),
     body: data ? JSON.stringify({ fields: fsEnc(data).mapValue.fields }) : undefined
@@ -3588,7 +3590,9 @@ const gsnd = { on: true, wav: null, name: '', std: {}, own: {}, buf: {}, seq: {}
 const gsndOf = id => id === 'base' ? gsnd.wav || (gsnd.std.all || {}).wav || null : (gsnd.own[id] || gsnd.std[id] || {}).wav || null;
 const gsndMsg = () => ({ t: 'gsnd', on: S.live.gsnd !== false, buf: S.live.gsnd !== false ? gsndOf('base') : null });
 const gsndBin = b => { if (b && ArrayBuffer.isView(b)) b = b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); return b instanceof ArrayBuffer && b.byteLength < GSND_MAX ? b : null; };
+const gsndPacked = ab => ab.byteLength > 8 && new DataView(ab).getUint32(0) === 0x48474131;   // 'HGA1'：4秒を超える音の、圧縮した形（giftsound.js）
 async function gsndDecode(ab) {
+  if (gsndPacked(ab)) return (await import('./giftsound.js?v=2')).unpack(ab);
   const ac = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, 1, GSND_RATE);   // 指で触れる前でも読める
   return await ac.decodeAudioData(ab.slice(0));
 }
@@ -3695,11 +3699,11 @@ if (!WATCH && !POST) {
     const f = e.target.files[0]; e.target.value = ''; if (!f) return;
     if (f.size > 100e6) { toast('ファイルが大きすぎます（100MB まで）', 3500); return; }
     toast('音を取り出しています…', 8000);
-    let r; try { r = await (await import('./giftsound.js?v=1')).make(f); }
+    let r; try { r = await (await import('./giftsound.js?v=2')).make(f); }
     catch (e) { toast(e.message === 'silent' ? 'このファイルには音が入っていませんでした' : 'このファイルからは音を取り出せませんでした。ほかの動画か mp3 で試してください', 4500); return; }
     const wav = r.wav;
     gsnd.wav = wav; gsnd.name = clip(f.name, 40); await gsndChanged(['base']);
-    try { await idbPut(GSND_ID, { type: 'audio/wav', buf: wav, name: gsnd.name }); toast(r.cut ? 'ギフトの音を変えました（長いので、最初の4秒だけを使います）' : 'ギフトの音を変えました', r.cut ? 4500 : 2200); } catch (_) { toast('音は変えましたが、保存できませんでした。ページを開き直すと元の音に戻ります', 4000); }
+    try { await idbPut(GSND_ID, { type: 'audio/wav', buf: wav, name: gsnd.name }); toast(r.cut ? 'ギフトの音を変えました（長いので、最初の10秒だけを使います）' : 'ギフトの音を変えました', r.cut ? 4500 : 2200); } catch (_) { toast('音は変えましたが、保存できませんでした。ページを開き直すと元の音に戻ります', 4000); }
   });
   $('#gsndReset').addEventListener('click', () => { gsnd.wav = null; gsnd.name = ''; gsndChanged(['base']); idbDel(GSND_ID).catch(() => {}); toast('最初の音に戻しました'); });
 } else if (WATCH && !TILE) {                           // 視聴者：画面に触れたときに音の準備をする（iPhone は触れるまで鳴らせない）

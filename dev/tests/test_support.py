@@ -28,9 +28,9 @@ def clear_emulators():
 
 SIGQ = "sig=127.0.0.1:9000&fb=emu"
 URL = f"http://localhost:8765/index.html?{SIGQ}"
-ADMIN = f"http://localhost:8765/admin.html?{SIGQ}"
+ADMIN = f"http://localhost:8765/admin.html?{SIGQ}&all=1"
 PASS = "革命の部屋"
-LINK = "https://pay.paypay.ne.jp/ABCDEF123456"
+LINK = "https://pay.paypay.ne.jp/QwErTy987654"   # 管理サイトが消すテスト用の偽リンク（TEST_LINKS）とは別のもの
 results = []
 def check(name, cond, extra=""):
     results.append(bool(cond))
@@ -180,8 +180,17 @@ async def main():
         await h.click("#liveBtn"); await h.click("#liveStart"); await wait_for(h, "document.getElementById('liveStatus').textContent === '配信中'", 40000)
         check("it reaches the host when it comes back", await wait_for(h, f"!{CFG}.tg", 40000), await h.evaluate(CFG))
 
-        # 送れなかったとき：リンクを端末に残して「受け取る」を出す
-        await h.route("**/supports/**", lambda r: r.abort()) if False else None
+        # 前に自動テストが本番に残した応援：偽リンクと完全に同じものだけを、100件を超えていても全部消す
+        clear_supports = [d["name"].split("/")[-1] for d in fs_call("GET", "supports?pageSize=300").get("documents", [])]
+        for d in clear_supports: fs_call("DELETE", f"supports/{d}")
+        def put(i, link, ago): fs_call("PATCH", f"supports/{i}", body={"fields": {"id": {"stringValue": i}, "liveId": {"stringValue": "hct-x"}, "host": {"stringValue": "A"}, "name": {"stringValue": "たろう"}, "amount": {"integerValue": "500"},
+            "text": {"stringValue": ""}, "link": {"stringValue": link}, "at": {"timestampValue": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - ago))}}})
+        for i in range(130): put(f"junk{i:04d}", "https://pay.paypay.ne.jp/" + ("ABCDEF123456" if i % 2 else "abcDEF123456"), 100 + i)
+        put("real01", LINK, 50); put("real02", "https://pay.paypay.ne.jp/ABCDEF1234567", 5000)
+        await adm.goto(ADMIN.replace("&all=1", "")); await wait_for(adm, "document.querySelectorAll('#supList .sup').length === 2", 30000); await adm.wait_for_timeout(1500)
+        left = sorted(d["name"].split("/")[-1] for d in fs_call("GET", "supports?pageSize=300").get("documents", []))
+        check("leftover test supports are swept, real ones stay", left == ["real01", "real02"] and await adm.locator("#supList .sup").count() == 2, left[:5])
+        check("ntfy and relay sections are hidden, telegram stays", not await adm.is_visible("#pushBox") and not await adm.is_visible("#iceBox") and await adm.is_visible("#tgBox"))
         check("no page errors", not errs, errs)
         await b.close()
     proc and proc.terminate(); eproc and eproc.terminate()
