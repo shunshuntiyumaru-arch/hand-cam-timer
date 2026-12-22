@@ -12,7 +12,7 @@ def check(name, cond, extra=""):
 def tone(path, f):
     with wave.open(path, "wb") as w:
         w.setnchannels(1); w.setsampwidth(2); w.setframerate(24000)
-        w.writeframes(b"".join(struct.pack("<h", int(9000 * math.sin(2 * math.pi * f * i / 24000))) for i in range(24000 * 3)))
+        w.writeframes(b"".join(struct.pack("<h", int(9000 * math.sin(2 * math.pi * f * i / 24000))) for i in range(24000 * 2)))
 SND = "__play.map(x => x.k === 'osc' ? 'osc' : Math.round(x.f / 10) * 10)"
 BUILTIN = ["osc"] * 4
 
@@ -84,6 +84,8 @@ async def main():
         await pickstd("🌹 バラ", 700)
         check("changing the standard does not touch the individual one", await give(va, A, "rose") == [500] and await give(vb, B, "rose") == [700])
         await adm.screenshot(path="dev/tests/shots/gs-admin.png", full_page=True)
+        await adm.set_viewport_size({"width": 390, "height": 844}); await adm.locator("#gsBox").screenshot(path="dev/tests/shots/gs-admin-phone.png")
+        check("fits a phone", await adm.evaluate("document.documentElement.scrollWidth <= 390")); await adm.set_viewport_size({"width": 820, "height": 1180})
 
         # 決めていないギフト全部
         await pickstd("ほかのギフト全部", 900)

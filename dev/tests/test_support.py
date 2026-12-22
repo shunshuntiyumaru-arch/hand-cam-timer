@@ -151,6 +151,35 @@ async def main():
         await adm.wait_for_timeout(800)
         check("done button removes it", await adm.evaluate("document.querySelectorAll('#supList .sup').length") == 1 and len(fs_call("GET", "supports", token=tok).get("documents", [])) == 1)
 
+        # 通知の設定をしていない別の端末（パソコンなど）で管理サイトを開いても、配信者の端末に伝わっている設定を消さない
+        CFG = "JSON.parse(localStorage.getItem('hct-push-v1') || '{}')"
+        async def device(init=""):
+            c = await b.new_context(viewport={"width": 820, "height": 1180}); await c.route("https://ntfy.sh/**", mail); await c.route("https://api.telegram.org/**", tg)
+            if init: await c.add_init_script(init)
+            q = await c.new_page(); q.on("pageerror", lambda e: errs.append("admin2: " + str(e))); q.on("dialog", lambda d: asyncio.ensure_future(d.accept())); await q.goto(ADMIN)
+            await wait_for(q, "!document.getElementById('loginBtn').disabled"); await q.evaluate("__calTestLogin('u-op', 'op@example.com', 'Op')")
+            await q.wait_for_function("document.querySelectorAll('#lives .live.on').length === 1", timeout=25000); await q.wait_for_timeout(1000); return q
+        pc = await device(); cfg = await h.evaluate(CFG)
+        check("another device without settings does not wipe the host's settings", cfg.get("topic") == topic and (cfg.get("tg") or {}).get("chat") == "4242", cfg)
+        check("that device says it has no settings of its own", "この端末では" in await pc.text_content("#tgState") and "この端末では" in await pc.text_content("#pushState"), await pc.text_content("#tgState"))
+        tgs.clear(); mails.clear()
+        await v.click("#scOpen"); await v.wait_for_timeout(1700); await v.fill("#scName", "たろう"); await v.fill("#scAmount", "300"); await v.fill("#scLink", LINK); await v.click("#scSend"); await h.wait_for_timeout(2500)
+        check("the next support still notifies the phone", len(tgs) == 1 and "300" in tgs[0]["text"] and len(mails) == 1, (tgs, mails))
+        t2 = "hct-other-device-000001"
+        pc2 = await device(f"localStorage.setItem('hct-admpush-v1', '{t2}')"); cfg = await h.evaluate(CFG)
+        check("a device with only one of the two updates only that one", cfg.get("topic") == t2 and (cfg.get("tg") or {}).get("chat") == "4242", cfg)
+        await pc2.context.close()
+        # 「やめる」は今までどおり消える。配信者がつながっていない間に押しても、次につながったときに伝わる
+        await pc.click("#pushBox summary"); await pc.click("#pushOff")
+        check("turning ntfy off reaches the host, telegram stays", await wait_for(h, f"!{CFG}.topic && ({CFG}.tg || {{}}).chat === '4242'", 6000), await h.evaluate(CFG))
+        await pc.context.close(); h.on("dialog", lambda d: asyncio.ensure_future(d.accept()))
+        await h.reload(); await h.wait_for_timeout(1500)
+        await adm.evaluate("document.getElementById('tgBox').open = true"); await adm.click("#tgOff"); await adm.wait_for_timeout(300)
+        check("off is pressed while the host is away: not there yet", (await h.evaluate(CFG)).get("tg", {}).get("chat") == "4242" and "オフ" in await adm.text_content("#tgState"))
+        if not await h.evaluate("document.body.classList.contains('edit')"): await h.evaluate("document.getElementById('gear').click()")
+        await h.click("#liveBtn"); await h.click("#liveStart"); await wait_for(h, "document.getElementById('liveStatus').textContent === '配信中'", 40000)
+        check("it reaches the host when it comes back", await wait_for(h, f"!{CFG}.tg", 40000), await h.evaluate(CFG))
+
         # 送れなかったとき：リンクを端末に残して「受け取る」を出す
         await h.route("**/supports/**", lambda r: r.abort()) if False else None
         check("no page errors", not errs, errs)

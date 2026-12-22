@@ -188,6 +188,26 @@ async def main():
         check("other account is denied", await wait_for(x, "!document.getElementById('vDenied').classList.contains('hidden')", 10000))
         check("denied page lists nothing", await x.evaluate("document.querySelectorAll('#lives .live').length") == 0)
 
+        # Firestore の無料枠（読み取り1日5万件）：開きっぱなしでも使い切らないように、全部読むのは最初だけ。あとは新しいものだけを聞く
+        now = time.time(); iso = lambda s: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now - s))
+        def mklive(i, ago): fs_call("PATCH", f"lives/lv-{i:016d}", body={"fields": {"liveId": {"stringValue": f"hct-{i:09d}"}, "key": {"stringValue": "k" * 24}, "name": {"stringValue": "old"}, "startedAt": {"timestampValue": iso(ago)}}})
+        for i in range(30): mklive(i, 7200 + i * 60)
+        reads = []
+        async def count(r):
+            if "runQuery" in r.url:
+                try: reads.append((time.time(), sum(1 for x in await r.json() if "document" in x)))
+                except Exception: pass
+        adm.on("response", lambda r: asyncio.ensure_future(count(r)))
+        await adm.reload(); await wait_for(adm, "document.querySelectorAll('#lives .live.on').length === 2", 40000)
+        first = [n for _, n in reads[:2]]; t0 = time.time(); await adm.wait_for_timeout(26000)
+        later = [n for t, n in reads if t > t0]
+        check("admin: reads everything once, then only what is new", max(first) >= 30 and len(later) >= 2 and max(later) <= 3, (first, later))
+        mklive(99, 0)
+        check("admin: a live started later still appears", await wait_for(adm, "[...panelsText()].some(x => x.includes('00000'))".replace("[...panelsText()]", "[...document.querySelectorAll('.live .nm')].map(e => e.textContent)"), 20000))
+        await adm.route("**/documents:runQuery", lambda r: r.fulfill(status=429, headers={"Access-Control-Allow-Origin": "*"}, body="{}"))
+        check("admin: quota used up is explained", await wait_for(adm, "document.getElementById('toast').textContent.includes('無料枠を使い切った')", 20000))
+        await adm.route("**/documents/admins/**", lambda r: r.fulfill(status=429, headers={"Access-Control-Allow-Origin": "*"}, body="{}")); await adm.reload()
+        check("admin: quota used up at login is not shown as 'not an admin'", await wait_for(adm, "document.getElementById('loginMsg').textContent.includes('無料枠を使い切った') && document.getElementById('vDenied').classList.contains('hidden')", 15000))
         check("no page errors", not errs, errs)
         await b.close()
     if proc: proc.terminate()

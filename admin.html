@@ -86,10 +86,10 @@ h1{font-size:18px;margin:0}
   <div id="vMain" class="hidden">
     <div class="top"><h1>🛠 配信の管理</h1><span class="note" id="mainSub"></span><span class="sp"></span><button type="button" id="outBtn">ログアウト</button></div>
     <details id="gsBox"><summary>🎁 ギフトの音（全配信の標準）</summary>
-      <p class="note">ギフトごとに音を決めると、すべての配信でずっとその音が鳴ります（変えるか戻すまで、そのままです）。先頭の無音を除いた最初の2秒を使います。1人の配信者だけ別の音にするときは、下の配信の枠の「ギフトの音（この配信者だけ）」で決めます。音源はだれでも読める場所に置かれるので、使ってよいものを選んでください。</p>
+      <p class="note">ギフトごとに音を決めると、すべての配信でずっとその音が鳴ります（変えるか戻すまで、そのままです）。動画を選ぶと、音だけを使います。4秒までは全部流れ、最後の0.5秒ほどは小さくなって消えます。1人の配信者だけ別の音にするときは、下の配信の枠の「ギフトの音（この配信者だけ）」で決めます。音はだれでも読める場所に置かれるので、使ってよいものを選んでください。</p>
       <div id="gsStd"></div>
     </details>
-    <input type="file" id="gsFile" accept="audio/*,.mp3,.m4a,.wav,.aac" class="hidden">
+    <input type="file" id="gsFile" accept="video/*,audio/*,.mp4,.mov,.mp3,.m4a,.wav,.aac" class="hidden">
     <details id="pushBox"><summary>📲 応援が届いたときのスマホ通知（ntfy）</summary>
       <p class="note">スマホに無料アプリ「ntfy」を入れ、下の名前を購読すると、応援が届くたびに通知が来ます（名前・金額・メッセージだけ。リンクは入りません）。タップするとこのサイトが開きます。名前を知っている人は誰でも購読できるので、人に教えないでください。決めた名前は、つながっているすべての配信に自動で伝わります（配信を始めたあとにこのサイトを開いたときも、つながった時点で伝わります）。</p>
       <label class="fld">通知の名前（トピック）<input type="text" id="pushTopic" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
@@ -199,15 +199,29 @@ async function fs(method, path, token, body) {
   return method === 'DELETE' ? true : r.json();
 }
 iceRefresh(FS_ROOT + '/documents');
+/* 配信（lives）と応援（supports）の一覧。Firestore の無料枠は読み取り1日5万件（返ってきた件数で数える）で、
+   数秒ごとに全部を読み直すと、開きっぱなしの数時間で使い切る。全部読むのは10分に1回だけにして、その間は前回より新しいものだけを聞く */
+const POLL_MS = 12000, POLL_HIDDEN = 60000, POLL_FULL = 600000, POLL_BACK = 120000;   // POLL_BACK：配信者のスマホの時計のずれの分、少し前から聞く
+const feeds = {};
+const feedReset = () => { feeds.lives = { by: 'startedAt', docs: new Map(), full: 0 }; feeds.supports = { by: 'at', docs: new Map(), full: 0 }; };
+feedReset();
+async function feed(col, token) {                        // [文書の番号, 中身] を新しい順に返す
+  const F = feeds[col], now = Date.now(), full = now - F.full >= POLL_FULL, time = d => Date.parse(d[F.by]) || 0;
+  const q = { from: [{ collectionId: col }], orderBy: [{ field: { fieldPath: F.by }, direction: 'DESCENDING' }], limit: 100 };
+  if (!full) {
+    const newest = Math.max(0, ...[...F.docs.values()].map(time)) || now;
+    q.where = { fieldFilter: { field: { fieldPath: F.by }, op: 'GREATER_THAN', value: { timestampValue: new Date(Math.min(newest, now) - POLL_BACK).toISOString() } } };
+  }
+  const rows = await fs('POST', '/documents:runQuery', token, { structuredQuery: q });
+  if (full) { F.docs.clear(); F.full = now; }
+  for (const r of rows || []) if (r.document) F.docs.set(r.document.name.split('/').pop(), fsDec({ mapValue: { fields: r.document.fields || {} } }));
+  return [...F.docs].sort((a, b) => time(b[1]) - time(a[1]));
+}
 async function listLives(token) {                       // 新しい順。12時間より古い登録は消す
-  const rows = await fs('POST', '/documents:runQuery', token, { structuredQuery: {
-    from: [{ collectionId: 'lives' }], orderBy: [{ field: { fieldPath: 'startedAt' }, direction: 'DESCENDING' }], limit: 100 } });
   const out = [], seen = new Set();
-  for (const r of rows || []) {
-    if (!r.document) continue;
-    const d = fsDec({ mapValue: { fields: r.document.fields || {} } }), name = r.document.name;
+  for (const [doc, d] of await feed('lives', token)) {
     const at = Date.parse(d.startedAt);
-    if (!(at > Date.now() - LIVE_KEEP)) { fs('DELETE', '/documents/lives/' + name.split('/').pop(), token).catch(() => {}); continue; }
+    if (!(at > Date.now() - LIVE_KEEP)) { feeds.lives.docs.delete(doc); fs('DELETE', '/documents/lives/' + doc, token).catch(() => {}); continue; }
     if (seen.has(d.liveId)) continue;                   // 同じ配信者が何度か始めたら、いちばん新しいものだけ
     seen.add(d.liveId); out.push({ liveId: d.liveId, key: d.key, name: d.name || '', at });
   }
@@ -302,7 +316,7 @@ function makePanel(info) {
       if (!r) {
         if (!P.snds.size) sb.textContent = '';
         r = gsRow(`${g.e} ${g.name}`, '標準に戻す', {
-          pick: () => gsPick(async (wav, name) => { if (send({ t: 'gsndset', id: g.id, name, buf: wav })) toast('送りました'); }),
+          pick: () => gsPick((wav, name, note) => { if (send({ t: 'gsndset', id: g.id, name, buf: wav })) toast('この配信者の音を決めました' + note, note ? 4500 : 2200); }),
           play: () => { gsAc(); send({ t: 'gsndget', id: g.id }); },
           reset: () => send({ t: 'gsndset', id: g.id, buf: null })
         });
@@ -360,43 +374,29 @@ let listTimer = 0, authToken = null, user = null;
    標準は Firestore の giftsounds/{ギフト} に置き、配信者の端末が読む（管理サイトを開いていなくても効く）。
    この配信者だけの音は、配信者の端末へ直接送る（その端末に残る）。鳴らす順番は index.html の「ギフトの音」を参照 */
 const GS_GIFTS = [['rose', '🌹 バラ'], ['pencil', '✏️ えんぴつ'], ['onigiri', '🍙 おにぎり'], ['coffee', '☕ コーヒー'], ['fire', '🔥 やる気の炎'], ['fireworks', '🎆 花火'], ['rocket', '🚀 ロケット'], ['crown', '👑 王冠'], ['all', 'ほかのギフト全部']];   // index.html の GIFTS と同じ
-const GS_SEC = 2, GS_RATE = 24000, gsRows = new Map();
+const GS_FADE = .5, GS_RATE = 24000, gsRows = new Map();
 let gsAudio = null, gsCb = null;
 function gsAc() { gsAudio = gsAudio || new (window.AudioContext || window.webkitAudioContext)(); if (gsAudio.state !== 'running') gsAudio.resume().catch(() => {}); return gsAudio; }   // iPhone は、ボタンを押したときに用意しないと鳴らない
 const gsOffline = n => new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, n, GS_RATE);
 async function gsPlay(b) {
   if (b && ArrayBuffer.isView(b)) b = b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
   if (!(b instanceof ArrayBuffer)) return;
-  try { const ac = gsAc(), n = ac.createBufferSource(); n.buffer = await gsOffline(1).decodeAudioData(b.slice(0)); n.connect(ac.destination); n.start(); } catch (_) { toast('鳴らせませんでした'); }
-}
-/* 選んだ音源を、先頭の無音を除いて2秒・モノラルの WAV に作り直す（index.html の gsndMake と同じ） */
-async function gsMake(file) {
-  const src = await gsOffline(1).decodeAudioData(await file.arrayBuffer());
-  const ch = []; for (let c = 0; c < src.numberOfChannels; c++) ch.push(src.getChannelData(c));
-  let i0 = 0; while (i0 < src.length && !ch.some(d => Math.abs(d[i0]) > .01)) i0++;
-  if (i0 >= src.length) throw new Error('音が入っていません');
-  const n = Math.max(1, Math.ceil(Math.min(GS_SEC, (src.length - i0) / src.sampleRate) * GS_RATE)), oc = gsOffline(n);
-  const node = oc.createBufferSource(); node.buffer = src; node.connect(oc.destination); node.start(0, i0 / src.sampleRate);
-  const x = (await oc.startRendering()).getChannelData(0);
-  let peak = 0; for (let i = 0; i < n; i++) peak = Math.max(peak, Math.abs(x[i]));
-  const k = peak > 0 ? Math.min(8, .9 / peak) : 1, fade = Math.min(n, Math.round(GS_RATE * .12));
-  const v = new DataView(new ArrayBuffer(44 + n * 2)), str = (o, t) => [...t].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
-  str(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); str(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
-  v.setUint32(24, GS_RATE, true); v.setUint32(28, GS_RATE * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36, 'data'); v.setUint32(40, n * 2, true);
-  for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.round(Math.max(-1, Math.min(1, x[i] * k * Math.min(1, (n - i) / fade))) * 32767), true);
-  return v.buffer;
+  try { const ac = gsAc(), n = ac.createBufferSource(), g = ac.createGain(); n.buffer = await gsOffline(1).decodeAudioData(b.slice(0));
+    const t0 = ac.currentTime, t1 = t0 + n.buffer.duration, fade = Math.min(GS_FADE, n.buffer.duration / 3);   // 配信のときと同じ鳴り方（index.html の gsndPlay）
+    g.gain.setValueAtTime(.8, t0); g.gain.setValueAtTime(.8, t1 - fade); g.gain.linearRampToValueAtTime(0, t1); n.connect(g).connect(ac.destination); n.start(t0); } catch (_) { toast('鳴らせませんでした'); }
 }
 function gsPick(cb) { gsCb = cb; $('#gsFile').click(); }
 $('#gsFile').addEventListener('change', async e => {
   const f = e.target.files[0], cb = gsCb; e.target.value = ''; gsCb = null; if (!f || !cb) return;
-  if (f.size > 30e6) { toast('ファイルが大きすぎます（30MB まで）', 3500); return; }
-  toast('音源を読み込んでいます…', 6000);
-  let wav; try { wav = await gsMake(f); } catch (_) { toast('この音源は使えませんでした。mp3 か m4a で試してください', 4000); return; }
-  cb(wav, f.name.trim().slice(0, 40));
+  if (f.size > 100e6) { toast('ファイルが大きすぎます（100MB まで）', 3500); return; }
+  toast('音を取り出しています…', 8000);
+  let r; try { r = await (await import('./giftsound.js?v=1')).make(f); }
+  catch (e) { toast(e.message === 'silent' ? 'このファイルには音が入っていませんでした' : 'このファイルからは音を取り出せませんでした。ほかの動画か mp3 で試してください', 4500); return; }
+  cb(r.wav, f.name.trim().slice(0, 40), r.cut ? '（長いので、最初の4秒だけを使います）' : '');
 });
 function gsRow(label, resetText, on) {
   const el = document.createElement('div'); el.className = 'gs';
-  el.innerHTML = '<span class="g"></span><span class="n"></span><span class="b"><button type="button" class="pk">音源を選ぶ</button><button type="button" class="pl hidden">試し聞き</button><button type="button" class="rs hidden"></button></span>';
+  el.innerHTML = '<span class="g"></span><span class="n"></span><span class="b"><button type="button" class="pk">動画・音源を選ぶ</button><button type="button" class="pl hidden">試し聞き</button><button type="button" class="rs hidden"></button></span>';
   el.querySelector('.g').textContent = label; el.querySelector('.rs').textContent = resetText;
   [['.pk', on.pick], ['.pl', on.play], ['.rs', on.reset]].forEach(([q, f]) => el.querySelector(q).addEventListener('click', f));
   return { el, show(name, none) {
@@ -404,7 +404,7 @@ function gsRow(label, resetText, on) {
     ['.pl', '.rs'].forEach(q => el.querySelector(q).classList.toggle('hidden', !name));
   } };
 }
-const gsErr = e => toast(e.status === 403 ? 'ギフトの音を使うには、Firestore のルールを新しいものに貼り直してください' : 'できませんでした（' + (e.status || e.message) + '）', 5000);
+const gsErr = e => toast(e.status === 429 ? QUOTA : e.status === 403 ? 'ギフトの音を使うには、Firestore のルールを新しいものに貼り直してください' : 'できませんでした（' + (e.status || e.message) + '）', 5000);
 const gsTell = () => panels.forEach(P => { if (P.ok && P.conn && P.conn.open) try { P.conn.send({ t: 'gstd' }); } catch (_) {} });   // 配信中の端末には、すぐ読み直してもらう
 async function gsLoad() {
   const j = await fs('GET', '/documents/giftsounds?pageSize=50&mask.fieldPaths=name', await user.getIdToken());
@@ -414,11 +414,11 @@ async function gsLoad() {
 GS_GIFTS.forEach(([id, label]) => {
   const path = '/documents/giftsounds/' + id;
   const r = gsRow(label, 'なくす', {
-    pick: () => gsPick(async (wav, name) => {
+    pick: () => gsPick(async (wav, name, note) => {
       try {
         const u8 = new Uint8Array(wav); let t = ''; for (let i = 0; i < u8.length; i += 8192) t += String.fromCharCode(...u8.subarray(i, i + 8192));
         await fs('PATCH', path, await user.getIdToken(), { fields: { name: { stringValue: name || '選んだ音源' }, ver: { stringValue: Date.now().toString(36) + Math.random().toString(36).slice(2, 8) }, wav: { bytesValue: btoa(t) } } });
-        toast('標準の音を決めました'); gsTell(); await gsLoad();
+        toast('標準の音を決めました' + note, note ? 4500 : 2200); gsTell(); await gsLoad();
       } catch (e) { gsErr(e); }
     }),
     play: async () => {
@@ -432,10 +432,20 @@ GS_GIFTS.forEach(([id, label]) => {
 /* 応援（PayPay のリンク）。配信者の端末が Firestore に置いたものを読む。新しいものは音と通知でも知らせる */
 const PUSHKEY = 'hct-admpush-v1', TOPIC_RE = /^[A-Za-z0-9_-]{16,64}$/;
 const pushTopic = () => { try { return localStorage.getItem(PUSHKEY) || ''; } catch (_) { return ''; } };
-function pushTell(P) { if (P.ok && P.conn && P.conn.open) try { P.conn.send({ t: 'pushcfg', topic: pushTopic(), tg: tgCfg() }); } catch (_) {} }
+/* この端末で決めたものだけを配信者の端末へ伝える。決めたことがない端末（パソコンなど）で開いたときに、ほかの端末で伝えた設定を消さないため。
+   「やめる」を押した端末には空の記録が残るので、オフにしたことは伝わる（押したときにつながっていなかった配信者にも、次につながったときに） */
+const lsSet = k => { try { return localStorage.getItem(k) !== null; } catch (_) { return false; } };
+const PUSH_NONE = 'この端末では設定していません。ほかの端末で設定した通知は、そのまま使われます。';
+function pushTell(P) {
+  const m = { t: 'pushcfg' };
+  if (lsSet(PUSHKEY)) m.topic = pushTopic();
+  if (lsSet(TGKEY)) m.tg = tgCfg();
+  if (!('topic' in m) && !('tg' in m)) return;
+  if (P.ok && P.conn && P.conn.open) try { P.conn.send(m); } catch (_) {}
+}
 function pushUI() {
   $('#pushTopic').value = pushTopic();
-  $('#pushState').textContent = pushTopic() ? '通知は オン です。ntfy アプリで、上の名前を購読してください。' : '通知は オフ です。';
+  $('#pushState').textContent = pushTopic() ? '通知は オン です。ntfy アプリで、上の名前を購読してください。' : lsSet(PUSHKEY) ? '通知は オフ です。' : PUSH_NONE;
 }
 // ページの中の fetch や画像では ntfy.sh に届かなかった（iPhone）ので、アドレスを開くのと同じ「ページの読み込み」で送る。非表示の枠に読み込ませ、少し待って消す
 function ntfyFrame(url) {
@@ -456,7 +466,7 @@ $('#pushSave').addEventListener('click', () => {
   if (!TOPIC_RE.test(t)) { toast('名前は英数字・-・_ で16文字以上にしてください', 3500); return; }
   localStorage.setItem(PUSHKEY, t); pushUI(); panels.forEach(pushTell); toast('保存して、つながっている配信に伝えました', 2500);
 });
-$('#pushOff').addEventListener('click', () => { localStorage.removeItem(PUSHKEY); pushUI(); panels.forEach(pushTell); toast('通知をやめました'); });
+$('#pushOff').addEventListener('click', () => { localStorage.setItem(PUSHKEY, ''); pushUI(); panels.forEach(pushTell); toast('通知をやめました'); });
 $('#pushTest').addEventListener('click', async () => {
   if (!TOPIC_RE.test(pushTopic())) { toast('先に保存してください'); return; }
   const err = await pushSend('💴 テスト通知', 'テストです');
@@ -471,7 +481,7 @@ function tgCfg() { try { const c = JSON.parse(localStorage.getItem(TGKEY) || '{}
 function tgUI() {
   let c = {}; try { c = JSON.parse(localStorage.getItem(TGKEY) || '{}'); } catch (_) {}
   $('#tgToken').value = c.token || ''; $('#tgChat').value = c.chat || '';
-  $('#tgState').textContent = tgCfg() ? '通知は オン です。' : '通知は オフ です（トークンとチャットIDを入れて保存してください）。';
+  $('#tgState').textContent = tgCfg() ? '通知は オン です。' : lsSet(TGKEY) ? '通知は オフ です（トークンとチャットIDを入れて保存してください）。' : PUSH_NONE;
 }
 async function tgCall(token, method, params) {
   const r = await fetch('https://api.telegram.org/bot' + token + '/' + method + '?' + new URLSearchParams(params));
@@ -494,7 +504,7 @@ $('#tgSave').addEventListener('click', () => {
   if (!TG_CHAT_RE.test(chat)) { toast('チャットIDを入れてください（数字）', 3000); return; }
   localStorage.setItem(TGKEY, JSON.stringify({ token, chat })); tgUI(); panels.forEach(pushTell); toast('保存して、つながっている配信に伝えました', 2500);
 });
-$('#tgOff').addEventListener('click', () => { localStorage.removeItem(TGKEY); tgUI(); panels.forEach(pushTell); toast('通知をやめました'); });
+$('#tgOff').addEventListener('click', () => { localStorage.setItem(TGKEY, '{}'); tgUI(); panels.forEach(pushTell); toast('通知をやめました'); });
 $('#tgTest').addEventListener('click', async () => {
   const c = tgCfg(); if (!c) { toast('先に保存してください'); return; }
   $('#tgState').textContent = '送っています…';
@@ -548,9 +558,7 @@ function supChime() {
   } catch (_) {}
 }
 async function loadSupports(token) {
-  const rows = await fs('POST', '/documents:runQuery', token, { structuredQuery: { from: [{ collectionId: 'supports' }], orderBy: [{ field: { fieldPath: 'at' }, direction: 'DESCENDING' }], limit: 100 } });
-  const list = [];
-  for (const r of rows || []) { if (!r.document) continue; const d = fsDec({ mapValue: { fields: r.document.fields || {} } }); d.doc = r.document.name.split('/').pop(); list.push(d); }
+  const list = (await feed('supports', token)).map(([doc, d]) => Object.assign({}, d, { doc }));
   const fresh = supSeen ? list.filter(d => !supSeen.has(d.doc)) : [];
   supSeen = new Set(list.map(d => d.doc));
   const box = $('#supList'); box.textContent = '';
@@ -564,7 +572,7 @@ async function loadSupports(token) {
     el.querySelector('.m').textContent = d.text || '';
     const a = el.querySelector('a'); if (/^https:\/\/([\w-]+\.)*paypay\.ne\.jp(\/|$)/.test(d.link)) a.href = d.link; else a.remove();
     const del = async () => {
-      try { await fs('DELETE', '/documents/supports/' + d.doc, await user.getIdToken()); el.remove(); supSeen.delete(d.doc); if (!box.children.length) $('#sups').classList.add('hidden'); } catch (_) { toast('消せませんでした'); }
+      try { await fs('DELETE', '/documents/supports/' + d.doc, await user.getIdToken()); feeds.supports.docs.delete(d.doc); el.remove(); supSeen.delete(d.doc); if (!box.children.length) $('#sups').classList.add('hidden'); } catch (_) { toast('消せませんでした'); }
     };
     el.querySelector('.got').addEventListener('click', () => {      // 配信者の端末に「受け取り済み」を伝える（コインを渡す）。つながっていなければ消さない
       const P = panels.get(d.liveId);
@@ -579,9 +587,12 @@ async function loadSupports(token) {
     try { if ('Notification' in window && Notification.permission === 'granted') new Notification('💴 応援が届きました', { body: fresh.map(d => `${d.name} ¥${num(d.amount)}`).join('\n') }); } catch (_) {}
   }
 }
+const QUOTA = '今日の Firestore の無料枠を使い切ったため、読み込めません。日本時間の17時ごろ（夏は16時ごろ）に戻ります。';
+document.addEventListener('visibilitychange', () => { if (!document.hidden && user && $('#vMain').offsetParent) refresh(); });   // 画面に戻ったら、すぐ最新にする
 async function refresh() {
   clearTimeout(listTimer);
   if (!user) return;
+  let over = false;
   try {
     const token = await user.getIdToken();
     loadSupports(token).catch(() => {});
@@ -596,8 +607,8 @@ async function refresh() {
     panels.forEach((P, id) => { if (!ids.has(id)) { try { P.conn && P.conn.close(); } catch (_) {} P.el.remove(); panels.delete(id); } });
     panels.forEach(P => { if (!P.ok && !P.dead && peer && peer.open && !(P.conn && P.conn.open)) P.connect(); });   // つながっていない配信は、始まったか確かめる
     layout();
-  } catch (e) { toast('一覧を読み込めませんでした（' + (e.status || e.message) + '）', 3500); }
-  listTimer = setTimeout(refresh, 8000);
+  } catch (e) { over = e.status === 429; toast(over ? QUOTA : '一覧を読み込めませんでした（' + (e.status || e.message) + '）', over ? 8000 : 3500); }
+  clearTimeout(listTimer); listTimer = setTimeout(refresh, over ? POLL_FULL : document.hidden ? POLL_HIDDEN : POLL_MS);
 }
 $('#oldClear').addEventListener('click', async () => {
   if (!user || !confirm('終わった配信の記録を一覧から片付けます。配信中のものは消えません。')) return;
@@ -610,6 +621,7 @@ $('#oldClear').addEventListener('click', async () => {
       const d = fsDec({ mapValue: { fields: r.document.fields || {} } });
       if (!keep.has(d.liveId)) await fs('DELETE', '/documents/lives/' + r.document.name.split('/').pop(), token).catch(() => {});
     }
+    feeds.lives.full = 0;
     panels.forEach((P, id) => { if (!P.ok) { try { P.conn && P.conn.close(); } catch (_) {} P.el.remove(); panels.delete(id); } });
     layout();
   } catch (e) { toast('片付けられませんでした', 3000); }
@@ -635,7 +647,7 @@ setInterval(() => { if (user && (!peer || peer.destroyed)) { ensurePeer(); } lay
   const out = () => auth.signOut();
   $('#outBtn').addEventListener('click', out); $('#deniedOut').addEventListener('click', out);
   auth.onAuthStateChanged(async u => {
-    user = u || null;
+    user = u || null; feedReset();
     panels.forEach(P => { try { P.conn && P.conn.close(); } catch (_) {} P.el.remove(); }); panels.clear();
     try { peer && peer.destroy(); } catch (_) {} peer = null;
     clearTimeout(listTimer);
@@ -645,7 +657,10 @@ setInterval(() => { if (user && (!peer || peer.destroyed)) { ensurePeer(); } lay
       const me = await fs('GET', '/documents/admins/' + u.uid, token);
       if (!me) { $('#deniedUid').textContent = u.uid; show('vDenied'); return; }
       show('vMain'); refresh(); gsLoad().catch(gsErr);
-    } catch (e) { $('#deniedUid').textContent = u.uid; show('vDenied'); }
+    } catch (e) {
+      if (e.status === 429) { $('#loginMsg').textContent = QUOTA; show('vLogin'); return; }
+      $('#deniedUid').textContent = u.uid; show('vDenied');
+    }
   });
 })();
 })();
