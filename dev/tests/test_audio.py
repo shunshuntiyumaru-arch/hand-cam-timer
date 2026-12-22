@@ -2,6 +2,7 @@
 1. 声が映像より後から足される（Safari で起こりうる順番）→ 後から来た声でも音が出ること
 2. 音ありの自動再生が止められる（iPhone の Safari の決まり）→「タップで音を出す」が出て、押すと音が出ること
 3. 配信中にマイクが止まる → 配信画面に知らせが出て、「マイクをつなぎ直す」で直ること
+4. イヤホンなのに本体のスピーカーから出る対策 → iPhone にだけある navigator.audioSession を偽物で置き、指定の順番を確かめる（実際の出口は確かめられない）
 待ち合わせサーバーは test_live.py と同じく手元で動かす。"""
 import asyncio
 from playwright.async_api import async_playwright
@@ -42,6 +43,16 @@ GRAB_MIC = """(() => {
   navigator.mediaDevices.getUserMedia = async c => { const s = await g(c); window.__mics.push(...s.getAudioTracks()); return s; };
 })();"""
 
+# 音の使い方の指定（iPhone の Safari の navigator.audioSession）と、マイクを取った順番を記録する
+SESSION = """(() => {
+  window.__as = []; let t = 'auto';
+  Object.defineProperty(navigator, 'audioSession', { configurable: true, value: { get type() { return t; }, set type(x) { t = x; __as.push(x); } } });
+  if (navigator.mediaDevices) { const g = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = async c => { const s = await g(c); if (c.audio) __as.push('MIC'); return s; };
+    const e = navigator.mediaDevices.enumerateDevices.bind(navigator.mediaDevices);
+    navigator.mediaDevices.enumerateDevices = async () => [...await e(), ...(window.__ear ? [{ kind: 'audioinput', deviceId: 'ear', label: 'AirPods' }] : [])]; }
+})();"""
+
 async def main():
     proc = ensure_signal_server()
     async with async_playwright() as p:
@@ -50,7 +61,7 @@ async def main():
         errs = []
         hctx = await b.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True,
                                    permissions=["camera", "microphone"])
-        await hctx.add_init_script(GRAB_MIC)
+        await hctx.add_init_script(GRAB_MIC); await hctx.add_init_script(SESSION)
         host = await hctx.new_page(); host.on("pageerror", lambda e: errs.append("host: " + str(e)))
         await host.goto(URL); await host.wait_for_timeout(1500)
         if not await host.evaluate("document.body.classList.contains('edit')"):
@@ -59,6 +70,8 @@ async def main():
         await host.fill("#inLivePass", PASS)
         await host.click("#liveStart")
         check("host on air", await wait_for(host, "document.getElementById('liveStatus').textContent === '配信中'"))
+        a = await host.evaluate("__as")
+        check("route: host asks auto, takes the mic, then play-and-record", a == ["auto", "MIC", "play-and-record"], a)
         check("no mic warning while mic works", not await host.is_visible("#micWarn"))
         link = await host.input_value("#liveUrl")
 
@@ -110,6 +123,19 @@ async def main():
             return { state: t.readyState, muted: v.muted };
         }""")
         check("mic stop: viewer audio track still live", stats["state"] == "live", stats)
+        # 4. 音の出口
+        CH = "(() => { __as.length = 0; navigator.mediaDevices.dispatchEvent(new Event('devicechange')); })()"
+        await host.evaluate(CH); await host.wait_for_timeout(900)
+        check("route: nothing done when the devices are the same", await host.evaluate("__as") == [], await host.evaluate("__as"))
+        await host.evaluate("window.__ear = true"); await host.evaluate(CH); await host.wait_for_timeout(900)
+        a = await host.evaluate("__as")
+        check("route: earphones connected while live -> asked again, mic kept", a == ["auto", "play-and-record"] and await host.is_hidden("#micWarn"), a)
+        v3 = await viewer(SESSION, "session")
+        check("route: viewer is 'playback' before any touch, never takes a mic", (await v3.evaluate("__as"))[:1] == ["playback"] and set(await v3.evaluate("__as")) == {"playback"}, await v3.evaluate("__as"))
+        await wait_for(v3, "document.getElementById('video').videoWidth > 0")
+        host.once("dialog", lambda d: asyncio.ensure_future(d.accept())); await host.evaluate("__as.length = 0"); await host.evaluate("document.getElementById('liveStop').click()"); await host.wait_for_timeout(500)
+        a = await host.evaluate("__as")
+        check("route: back to normal after the live ends", a == ["playback", "auto"], a)
         check("no page errors", not errs, errs)
         await b.close()
     if proc: proc.terminate()

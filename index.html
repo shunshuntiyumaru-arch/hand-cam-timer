@@ -1814,12 +1814,32 @@ async function liveStart() {
   gsndStdLoad();
   livePeer(0);
 }
+/* 音の出口（iPhone の Safari）：マイクを使い始めると、イヤホンをつないでいても本体のスピーカーに変わることがある。
+   ページの使い方（audioSession.type）を auto にしてからマイクを取り、取れたら play-and-record（通話と同じ扱い）にすると、出口を選び直してくれる。
+   使い終わったら playback を通して auto に戻す（戻さないと通話の扱いのまま残ることがある）。対応していないブラウザでは何もしない */
+function audioAs(...types) {
+  const s = navigator.audioSession; if (!s) return;
+  types.forEach(t => { try { s.type = t; } catch (_) {} });
+}
+let micIns = '', micInsT = 0;
+const micInputs = async () => { try { return (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind !== 'videoinput').map(d => d.kind + d.deviceId + d.label).sort().join('|'); } catch (_) { return ''; } };
+if (!WATCH && !POST && navigator.audioSession && navigator.mediaDevices) navigator.mediaDevices.addEventListener('devicechange', () => {   // 配信中にイヤホンをつないだ・外したとき
+  clearTimeout(micInsT);
+  micInsT = setTimeout(async () => {
+    const x = await micInputs();
+    if (x === micIns) return;                          // 顔ぶれが同じなら何もしない（指定し直したこと自体の知らせで繰り返さない）
+    micIns = x;
+    if (live.mic && live.mic.readyState === 'live') audioAs('auto', 'play-and-record');
+  }, 500);
+});
 /* マイク：取りに行き、止まったら配信画面に知らせる */
 async function micGet() {
+  audioAs('auto');
   try {
     const a = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
     const t = a.getAudioTracks()[0] || null;
     if (!t) return false;
+    audioAs('play-and-record'); micInputs().then(x => { micIns = x; });
     const was = live.mic, muteOn = !!(was && !was.enabled);
     if (was && was !== t) was.stop();
     t.enabled = !muteOn;
@@ -1827,7 +1847,7 @@ async function micGet() {
     ['ended', 'mute', 'unmute'].forEach(ev => t.addEventListener(ev, micState));
     micState();
     return true;
-  } catch (e) { live.mic = live.mic && live.mic.readyState === 'live' ? live.mic : null; micState(); return false; }
+  } catch (e) { live.mic = live.mic && live.mic.readyState === 'live' ? live.mic : null; if (live.mic) audioAs('play-and-record'); micState(); return false; }
 }
 function micState() {
   const t = live.mic, on = live.state !== 'off' && S.live.mic;
@@ -1985,7 +2005,7 @@ function liveStop() {
   const peer = live.peer; live.peer = null;
   live.viewers.forEach(v => { try { v.call && v.call.close(); } catch (_) {} try { v.conn.close(); } catch (_) {} });
   live.viewers.clear(); live.posters.clear(); live.admins.forEach(a => { try { a.conn.close(); } catch (_) {} }); live.admins.clear(); live.regSid = '';
-  if (live.mic) { live.mic.stop(); live.mic = null; }
+  if (live.mic) { live.mic.stop(); live.mic = null; audioAs('playback', 'auto'); }
   if (peer) setTimeout(() => peer.destroy(), 300);
   liveUI('off');
 }
@@ -2079,6 +2099,7 @@ const PKEY = 'hct-watchpass-v1';                       // 視聴者のスマホ�
 function startViewer() {
   document.body.classList.add('viewer');
   if (TILE) document.body.classList.add('tile');
+  else audioAs('playback');                            // 視聴はマイクを使わないので、最初から「再生だけ」と伝える（つないだイヤホンから出る。消音モードでも鳴る）
   video.muted = true;
   $('#camStartBtn').textContent = '視聴を始める';
   $('#watchPass').value = (readJSON(PKEY) || {})[WATCH] || '';
@@ -3679,7 +3700,7 @@ if (!WATCH && !POST) {
   });
   $('#gsndReset').addEventListener('click', () => { gsnd.wav = null; gsnd.name = ''; gsndChanged(['base']); idbDel(GSND_ID).catch(() => {}); toast('最初の音に戻しました'); });
 } else if (WATCH && !TILE) {                           // 視聴者：画面に触れたときに音の準備をする（iPhone は触れるまで鳴らせない）
-  const ready = () => { try { if (navigator.audioSession && navigator.audioSession.type !== 'playback') navigator.audioSession.type = 'playback'; } catch (_) {} alertCtx(); };   // 消音モードでも動画と同じように鳴るように
+  const ready = () => { if (navigator.audioSession && navigator.audioSession.type !== 'playback') audioAs('playback'); alertCtx(); };   // 消音モードでも動画と同じように鳴るように
   ['touchend', 'click', 'keydown'].forEach(ev => document.addEventListener(ev, ready, { capture: true, passive: true }));
 }
 
