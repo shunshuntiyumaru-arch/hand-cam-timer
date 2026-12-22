@@ -1951,7 +1951,7 @@ function liveAccept(conn) {
     clearTimeout(v.wait);
     if (msg.admin !== undefined) {                     // 管理ページから（視聴者には数えない）
       if (!admKeyOk(msg.admin)) { setTimeout(() => kick('badadmin'), 1000); return; }
-      v.admin = true; live.admins.add(v);
+      v.admin = true; live.admins.add(v); try { conn.send({ t: 'scbook', list: (readJSON(SCKEY) || []).map(scItem) }); } catch (_) {}
       conn.on('close', () => { live.admins.delete(v); if (v.capWatch) capSync(); });
       conn.send(admSnapshot());
       return;
@@ -2681,8 +2681,10 @@ function scMark(id, on) {                                  // 受け取り済み
   const A = readJSON(SCKEY) || [], y = A.find(z => z.id === id); if (!y) return null;
   y.got = !!on;
   if (y.vid && !!on !== !!y.coined) { y.coined = !!on; coinAdd(y.vid, on ? y.amount : -y.amount, y.name); }
-  writeJSON(SCKEY, A); return y;
+  writeJSON(SCKEY, A); live.admins.forEach(a => { try { a.conn.send({ t: 'scst', item: scItem(y) }); } catch (_) {} }); return y;
 }
+/* 管理サイトの「もらった応援の一覧」に渡す控え（受け取り済みのものも含む。リンクは入れない） */
+const scItem = x => ({ id: x.id, name: x.name, amount: x.amount, text: x.text || '', at: x.at, got: !!x.got });
 function scListUI() {
   const L = readJSON(SCKEY) || [], list = $('#scList'); list.textContent = '';
   $('#scTotal').textContent = L.length ? `合計 ${yen(L.reduce((a, x) => a + x.amount, 0))}（${L.length}件）` : 'まだありません';

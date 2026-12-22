@@ -29,6 +29,9 @@ h1{font-size:18px;margin:0}
 .uid{font-family:ui-monospace,Menlo,monospace;background:#171a24;border-radius:8px;padding:8px 12px;user-select:all;word-break:break-all}
 /* 配信ごとの枠 */
 .live{background:#12151e;border:1px solid rgba(255,255,255,.1);border-radius:16px;margin:14px 0;overflow:hidden}
+#ledBox{background:#1b2230;border:1px solid #2b3447;border-radius:12px;padding:4px 14px 12px;margin-bottom:12px}#ledBox>summary{cursor:pointer;font-weight:800;padding:10px 0}#ledSum{color:#ffd166}#ledList h3{font-size:14px;margin:16px 0 4px;color:#bcd}
+.led{display:flex;align-items:baseline;gap:4px 10px;flex-wrap:wrap;padding:9px 0;border-top:1px solid rgba(255,255,255,.08)}.led .a{font-weight:800;color:#ffd166;min-width:5.2em}.led .n{font-weight:700;overflow-wrap:anywhere}.led .d{font-size:12px;color:#99a}.led .s{font-size:12px;font-weight:700;padding:2px 9px;border-radius:999px;background:#4a3a10;color:#ffd166;margin-left:auto}.led.got .s{background:#14532d;color:#86efac}.led.no .s{background:#2a2f3d;color:#bbc}.led.no .a{color:#99a}
+.led .x{flex-basis:100%;font-size:13px;color:#bcd;overflow-wrap:anywhere}.led .x:empty{display:none}.led button{padding:5px 10px;font-size:12px}
 #sups h2{font-size:16px;margin:6px 0 10px}#sups .sup{background:#1b2230;border:1px solid #2b3447;border-left:5px solid #f5a623;border-radius:12px;padding:12px;margin-bottom:10px}
 #sups .sup .h{display:flex;gap:8px;flex-wrap:wrap;align-items:baseline;font-weight:800}#sups .sup .a{font-size:20px;color:#ffd166}#sups .sup .m{margin:6px 0;word-break:break-all}
 #sups .sup .r{display:flex;gap:8px;flex-wrap:wrap}#sups .sup a{display:inline-block;padding:8px 14px;border-radius:10px;background:#2a7de1;color:#fff;font-weight:800;text-decoration:none}
@@ -122,6 +125,10 @@ h1{font-size:18px;margin:0}
       <div class="note" id="iceState"></div>
     </details>
     <div id="sups" class="hidden"><h2>💴 応援（PayPay）<span class="note" id="supN"></span></h2><div id="supList"></div></div>
+    <details id="ledBox"><summary>📒 もらった応援の一覧　<span id="ledSum"></span></summary>
+      <p class="note" id="ledNote"></p>
+      <div id="ledList"></div>
+    </details>
     <div id="lives"></div>
     <div class="none" id="noLives">いま配信している人はいません</div>
     <details id="oldBox" class="hidden"><summary id="oldSum"></summary><div class="oldbar"><button type="button" id="oldClear">終わった配信を一覧から片付ける</button></div><div id="olds"></div></details>
@@ -381,6 +388,8 @@ function makePanel(info) {
     c.on('data', m => {
       if (!m || !m.t) return;
       if (m.t === 'adm') { const was = P.ok; P.ok = true; P.last = Date.now(); P.render(m); P.dead = false; if (!was) { layout(); pushTell(P); if (P.capOn) { capClear(); send({ t: 'capwatch', on: true }); } } }
+      if (m.t === 'scbook' && Array.isArray(m.list)) ledBook(m.list.slice(0, 200), P.info.name);
+      if (m.t === 'scst') ledState(m.item, P.info.name);
       if (m.t === 'capadm') capShow(m);
       if (m.t === 'gsndbuf') gsPlay(m.buf);
       if (m.t === 'badadmin') { P.ok = false; P.dead = true; try { c.close(); } catch (_) {} layout(); }
@@ -621,6 +630,82 @@ function supChime() {
       const t = supAc.currentTime + i * 0.18; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.3, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.35); o.start(t); o.stop(t + 0.4); });
   } catch (_) {}
 }
+/* ---------- もらった応援の一覧 ----------
+   受け取り済みのものも含めて、全部残す。もとは3つ：①いま届いている応援（supports）②この画面で「受け取り済み」「コインなしで消す」にしたもの ③配信者の端末の控え（つながったときに届く。この一覧を作る前の分も入る）
+   この端末（LEDKEY）と Firestore の ledger/{年-月} に置く。ルールを貼り直すまでは、この端末だけに残る
+   st：'wait' まだ / 'got' 受け取り済み / 'no' コインなしで消した（合計に入れない） / 'del' 一覧から消した（配信者の控えから戻ってこないように、印だけ残す）
+   dirty：Firestore へ書く前のもの。1＝この画面で決めた（こちらを優先）、2＝配信者の控えから入れた（Firestore にあればそちらを優先） */
+const LEDKEY = 'hct-ledger-v1', ST = { wait: 'まだ', got: '受け取り済み', no: 'コインなしで消した' };
+const led = { items: {}, dirty: {}, wait: new Map(), err: '', at: 0, t: 0, busy: false };
+try { const j = JSON.parse(localStorage.getItem(LEDKEY) || '{}'); led.items = j.items || {}; led.dirty = j.dirty || {}; } catch (_) {}
+const ledSave = () => { try { localStorage.setItem(LEDKEY, JSON.stringify({ items: led.items, dirty: led.dirty })); } catch (_) {} };
+function ledRec(x, host, st) {                           // 形を確かめてそろえる。おかしなものは null
+  const s = (v, n) => typeof v === 'string' ? v.slice(0, n) : '', at = typeof (x || {}).at === 'number' ? x.at : Date.parse((x || {}).at);
+  if (!x || typeof x.id !== 'string' || !/^[a-z0-9]{6,20}$/.test(x.id) || !Number.isInteger(x.amount) || x.amount < 1 || x.amount > 100000 || !(at > 16e11 && at < 4e12)) return null;
+  return { id: x.id, n: s(x.name, 20), a: x.amount, x: s(x.text, 100), h: s(host, 20), at, st };
+}
+function ledPut(r, how) {
+  if (!r) return; const { id, ...v } = r;
+  led.items[id] = v; if (how === 1 || !led.dirty[id]) led.dirty[id] = how;
+  ledSave(); ledUI(); clearTimeout(led.t); led.t = setTimeout(ledSync, 1500);
+}
+function ledBook(list, host) {
+  list.forEach(x => { const r = ledRec(x, host, x && x.got ? 'got' : 'wait'), o = r && led.items[r.id]; if (r && (!o || (o.st === 'wait' && r.st === 'got'))) ledPut(r, 2); });
+}
+function ledState(x, host) {                             // 配信画面のチェックが変わった
+  const r = ledRec(x, host, x && x.got ? 'got' : 'wait'), o = r && led.items[r.id];
+  if (r && !(o && (o.st === 'del' || o.st === r.st))) ledPut(r, 1);
+}
+async function ledSync() {
+  clearTimeout(led.t); if (!user || led.busy) return; led.busy = true;
+  try {
+    const token = await user.getIdToken(), j = await fs('GET', '/documents/ledger?pageSize=100', token);
+    ((j || {}).documents || []).forEach(d => Object.entries((fsDec({ mapValue: { fields: d.fields || {} } }) || {}).items || {}).forEach(([id, v]) => {
+      const w = led.dirty[id];
+      if (w === 1 || (w === 2 && v.st === 'wait' && led.items[id].st === 'got')) return;
+      led.items[id] = v; delete led.dirty[id];
+    }));
+    const by = {};
+    Object.keys(led.dirty).forEach(id => { const v = led.items[id]; if (v) (by[new Date(v.at).toISOString().slice(0, 7)] = by[new Date(v.at).toISOString().slice(0, 7)] || []).push(id); });
+    for (const [m, ids] of Object.entries(by)) for (let i = 0; i < ids.length; i += 40) {
+      const part = ids.slice(i, i + 40), sent = part.map(id => led.items[id]), S = v => ({ stringValue: v || '' });
+      const fields = Object.fromEntries(part.map((id, k) => { const v = sent[k]; return [id, { mapValue: { fields: { n: S(v.n), x: S(v.x), h: S(v.h), st: S(v.st), a: { integerValue: String(v.a) }, at: { integerValue: String(v.at) } } } }]; }));
+      await fs('PATCH', '/documents/ledger/' + m + '?' + part.map(id => 'updateMask.fieldPaths=' + encodeURIComponent('items.`' + id + '`')).join('&'), token, { fields: { items: { mapValue: { fields } } } });
+      part.forEach((id, k) => { if (led.items[id] === sent[k]) delete led.dirty[id]; });
+    }
+    led.err = '';
+  } catch (e) { led.err = e.status === 403 ? 'いまは、この端末にだけ残っています。ほかの端末でも見られるようにするには、Firestore のルールを新しいものに貼り直してください。' : e.status === 429 ? QUOTA + 'この端末には残っています。' : 'いまは保存先につながりません。この端末には残っています。'; }
+  led.busy = false; led.at = Date.now(); ledSave(); ledUI();
+}
+setInterval(() => { if (user && $('#vMain').offsetParent && !document.hidden && Date.now() - led.at > 600000) ledSync(); }, 15000);
+$('#ledBox').addEventListener('toggle', () => { if ($('#ledBox').open) { ledUI(); if (Date.now() - led.at > 60000) ledSync(); } });
+function ledUI() {
+  const all = new Map(Object.entries(led.items).map(([id, v]) => [id, { id, ...v }]));
+  led.wait.forEach((r, id) => { if (!all.has(id) || all.get(id).st !== 'del') all.set(id, { ...r, live: true }); });
+  const list = [...all.values()].filter(r => ST[r.st]).sort((a, b) => b.at - a.at), sum = (l, st) => l.filter(r => r.st === st).reduce((s, r) => s + r.a, 0), cnt = (l, st) => l.filter(r => r.st === st).length;
+  $('#ledSum').textContent = `受け取り済み ¥${num(sum(list, 'got'))}（${cnt(list, 'got')}件）` + (cnt(list, 'wait') ? ` ／ まだ ¥${num(sum(list, 'wait'))}（${cnt(list, 'wait')}件）` : '');
+  $('#ledNote').textContent = '金額は、視聴者が入力したものです。前に受け取った分は、その配信者が配信中に管理サイトとつながると、ここに入ります。' + led.err;
+  if (!$('#ledBox').open) return;
+  const key = JSON.stringify(list); if (key === ledUI.key) return; ledUI.key = key;   // 変わったときだけ描き直す
+  const box = $('#ledList'); box.textContent = list.length ? '' : 'まだありません';
+  let last = '';
+  list.forEach(r => {
+    const t = new Date(r.at), m = `${t.getFullYear()}年${t.getMonth() + 1}月`;
+    if (m !== last) { last = m; const h = document.createElement('h3'), l = list.filter(y => { const d = new Date(y.at); return `${d.getFullYear()}年${d.getMonth() + 1}月` === m; }); h.textContent = `${m}　受け取り済み ¥${num(sum(l, 'got'))}（${cnt(l, 'got')}件）`; box.appendChild(h); }
+    const el = document.createElement('div'); el.className = 'led ' + r.st;
+    el.innerHTML = '<span class="a"></span><span class="n"></span><span class="d"></span><span class="s"></span><button type="button" class="ok">受け取り済みにする</button><button type="button" class="rm">消す</button><div class="x"></div>';
+    const q = c => el.querySelector(c);
+    q('.a').textContent = '¥' + num(r.a); q('.n').textContent = r.n || '（名前なし）'; q('.s').textContent = ST[r.st]; q('.x').textContent = r.x || '';
+    q('.d').textContent = `${t.getMonth() + 1}/${t.getDate()} ${t.getHours()}:${String(t.getMinutes()).padStart(2, '0')}` + (r.h ? `　${r.h} の配信` : '');
+    const { live: on, ...rec } = r;
+    if (on) { q('.ok').remove(); q('.rm').remove(); }     // いま届いているものは、上のカードで操作する（コインを渡すため）
+    else {
+      if (r.st === 'got') q('.ok').remove(); else q('.ok').addEventListener('click', () => ledPut({ ...rec, st: 'got' }, 1));
+      q('.rm').addEventListener('click', () => { if (confirm(`${r.n} さんの ¥${num(r.a)} を一覧から消しますか？`)) ledPut({ ...rec, st: 'del' }, 1); });
+    }
+    box.appendChild(el);
+  });
+}
 /* 自動テスト（dev/tests）が本番に書き込んでしまった応援。リンクがテスト用の偽物と完全に同じものだけを、開いたときに消す */
 const TEST_LINKS = ['https://pay.paypay.ne.jp/ABCDEF123456', 'https://pay.paypay.ne.jp/abcDEF123456'];
 let supSwept = 0;
@@ -646,17 +731,18 @@ async function loadSupports(token) {
     const t = new Date(d.at); el.querySelector('.t').textContent = `${d.host || ''} ${t.getMonth() + 1}/${t.getDate()} ${t.getHours()}:${String(t.getMinutes()).padStart(2, '0')}`;
     el.querySelector('.m').textContent = d.text || '';
     const a = el.querySelector('a'); if (/^https:\/\/([\w-]+\.)*paypay\.ne\.jp(\/|$)/.test(d.link)) a.href = d.link; else a.remove();
-    const del = async () => {
-      try { await fs('DELETE', '/documents/supports/' + d.doc, await user.getIdToken()); feeds.supports.docs.delete(d.doc); el.remove(); supSeen.delete(d.doc); if (!box.children.length) $('#sups').classList.add('hidden'); } catch (_) { toast('消せませんでした'); }
+    const del = async st => {
+      try { await fs('DELETE', '/documents/supports/' + d.doc, await user.getIdToken()); feeds.supports.docs.delete(d.doc); led.wait.delete(d.doc); ledPut(ledRec({ id: d.doc, name: d.name, amount: d.amount, text: d.text, at: d.at }, d.host, st), 1); el.remove(); supSeen.delete(d.doc); if (!box.children.length) $('#sups').classList.add('hidden'); } catch (_) { toast('消せませんでした'); }
     };
     el.querySelector('.got').addEventListener('click', () => {      // 配信者の端末に「受け取り済み」を伝える（コインを渡す）。つながっていなければ消さない
       const P = panels.get(d.liveId);
       if (!P || !P.send({ t: 'scgot', id: d.id, on: true })) { toast('配信のスマホにつながっていないので、コインを渡せません'); return; }
-      del();
+      del('got');
     });
-    el.querySelector('.nocoin').addEventListener('click', del);
+    el.querySelector('.nocoin').addEventListener('click', () => del('no'));
     box.appendChild(el);
   });
+  led.wait = new Map(list.map(d => ledRec({ id: d.doc, name: d.name, amount: d.amount, text: d.text, at: d.at }, d.host, 'wait')).filter(Boolean).map(r => [r.id, r])); ledUI();
   if (junk.length) supSweep(junk, token).catch(() => {});
   if (fresh.length) {
     supChime(); toast('💴 応援が届きました：' + fresh.map(d => `${d.name} ¥${num(d.amount)}`).join('、'), 5000);
@@ -733,7 +819,7 @@ setInterval(() => { if (user && (!peer || peer.destroyed)) { ensurePeer(); } lay
       const token = await u.getIdToken();
       const me = await fs('GET', '/documents/admins/' + u.uid, token);
       if (!me) { $('#deniedUid').textContent = u.uid; show('vDenied'); return; }
-      show('vMain'); refresh(); gsLoad().catch(gsErr);
+      show('vMain'); refresh(); ledUI(); ledSync(); gsLoad().catch(gsErr);
     } catch (e) {
       if (e.status === 429) { $('#loginMsg').textContent = QUOTA; show('vLogin'); return; }
       $('#deniedUid').textContent = u.uid; show('vDenied');

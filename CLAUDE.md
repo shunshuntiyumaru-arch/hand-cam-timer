@@ -12,7 +12,7 @@ iPhoneのSafariでこのページを開き、LINEの「画面シェア」で流�
 - 返信は日本語で書く
 - 日本語を表示する部分には日本語フォント（Noto Sans JP など）を使う。中国語用フォントは使わない
 - 確認できていないこと（特に実機のiPhoneやLINEでの動作）は、未確認だとはっきり書く
-- main への反映（公開）はユーザーの許可を待たなくてよい（2026-12-21 にユーザーが許可）。最後の全体テストが通ったら作業ブランチと main に push し、反映したことをあとで伝える
+- main への反映（公開）はユーザーの許可を待たなくてよい（2026-12-21 にユーザーが許可）。最後の全体テストが通ったら作業ブランチと main に push し、反映したことをあとで伝える。push のあと、GitHub の「pages build and deployment」が成功したかまで確かめる（2026-12-22 に GitHub の一時的な障害で1回失敗し、次の push まで公開されていなかった）
 - テスト（`dev/tests`）は、変更した部分に関係するものだけを1回実行する。全体のテストは、最後（push の前）に1回だけ
   - 起動：リポジトリ直下で `python3 -m http.server 8765`
   - 実行：`python3 dev/tests/test_page.py` / `test_eta.py` / `test_tap.py` / `test_guides.py` / `test_zoom.py` / `test_text.py` / `test_live.py` / `test_chat.py` / `test_audio.py` / `test_viewer_msg.py` / `test_dup.py` / `test_reconnect.py` / `test_remember.py` / `test_notes.py` / `test_gift.py` / `test_pip.py` / `test_orient.py` / `test_watchers.py` / `test_keyboard.py` / `test_likes.py` / `test_post.py` / `test_admin.py` / `test_calendar.py` / `test_syslog.py` / `test_support.py` / `test_ice.py` / `test_room.py` / `test_roompass.py` / `test_caption.py` / `test_giftsound.py` / `test_giftsound_admin.py` / `test_caption_admin.py` / `test_lives.py`（Playwright と Chrome の仮カメラを使う）
@@ -191,6 +191,10 @@ iPhoneのSafariでこのページを開き、LINEの「画面シェア」で流�
   - 配信者のスマホの時計がずれていると、すぐに出なかった → 登録の時刻はサーバーの時計で入れる（Firestore の `:commit` と `REQUEST_TIME`。ルールの変更は不要）
   - `test_lives.py` で確認。実機・本番の Firestore は未確認
 - 2026-12-22：管理サイトの「ギフトの音」で、音の名前を変えられるようにした（各行の「名前を変える」。40文字まで。全配信の標準と、この配信者だけの音の両方）。最初はファイル名。音は送り直さない（標準は Firestore の `name` だけを更新、個別は `gsndname` で配信者の端末へ）。音を選び直すと、新しいファイル名に戻る。`test_giftsound_admin.py` で確認、実機は未確認
+- 2026-12-22：管理サイトに「📒 もらった応援の一覧」（ユーザーの希望。受け取り済みのものも含む）。日時・名前・金額・配信者名・メッセージ・状態（まだ／受け取り済み／コインなしで消した）を月ごとに並べ、受け取り済みの合計を出す（コインなしで消したものは合計に入れない。「受け取り済みにする」で入れられる。コインは動かない）
+  - もと：いま届いている `supports`、管理サイトで「受け取り済み」などにしたもの、配信者の端末の控え（`hct-sc-v1`、200件まで。つながったときに `scbook`、チェックが変わると `scst` で届く。リンクは入れない）。この一覧を作る前の分は、配信者がページを読み込み直して配信し、管理サイトとつながると入る。配信者が「応援の記録」を消していたり、ブラウザを変えていたりする分は戻らない
+  - 置き場所：管理サイトの端末（localStorage `hct-ledger-v1`）と Firestore の `ledger/{年-月}`（月ごとに1件なので読み取りは少ない）。**ルールに `ledger` を足したので、Firebase コンソールの貼り直しが必要**。貼るまでは、その端末だけに残る（画面にも出す）。貼ったあとに、たまっていた分も書かれる
+  - `test_support.py` で確認。実機・本番の Firestore は未確認
 ## まだ確認できていないこと（実機テストが必要）
 - iPhoneのSafariでカメラを使いながら、LINEの画面シェアをする組み合わせ。LINEが裏に回ったときにSafariがカメラを使えるか、通話の音声に影響しないか
 - 実機でのタップ修正の効き具合

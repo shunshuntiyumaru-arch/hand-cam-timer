@@ -151,6 +151,36 @@ async def main():
         await adm.wait_for_timeout(800)
         check("done button removes it", await adm.evaluate("document.querySelectorAll('#supList .sup').length") == 1 and len(fs_call("GET", "supports", token=tok).get("documents", [])) == 1)
 
+        # もらった応援の一覧：まだのものと、受け取り済みで上のカードから消えたものの両方
+        LED = "[...document.querySelectorAll('#ledList .led')].map(e => [e.querySelector('.a').textContent, e.querySelector('.n').textContent, e.querySelector('.s').textContent])"
+        await adm.click("#ledBox summary"); await adm.wait_for_timeout(2500)
+        check("ledger lists received and pending ones with totals", await adm.evaluate(LED) == [["¥1,000", "たろう", "受け取り済み"], ["¥500", "たろう", "まだ"]] and "受け取り済み ¥1,000（1件） ／ まだ ¥500（1件）" in await adm.text_content("#ledSum"), (await adm.evaluate(LED), await adm.text_content("#ledSum")))
+        months = fs_call("GET", "ledger").get("documents", [])
+        check("ledger is stored for other devices, no PayPay link in it", len(months) == 1 and "paypay" not in json.dumps(months).lower(), months)
+        check("rules: ledger is for the admin only", fs_call("GET", "ledger", token=None) == 403 and fs_call("PATCH", "ledger/2026-12", token=None, body={"fields": {"items": {"mapValue": {"fields": {}}}}}) == 403)
+        # 別の端末：この一覧ができる前に受け取った分（配信者の端末の控えだけにある）も入る。ルールを貼っていなくても、その端末では使える
+        await h.evaluate("""() => { const A = JSON.parse(localStorage.getItem('hct-sc-v1')), t = Date.now();
+          A.push({ id: 'oldgot0001', t: 'sc', name: 'むかし', text: '<b>がんばれ</b>', amount: 3000, at: t - 40 * 86400e3, got: true, vid: '' }, { id: 'oldwait001', t: 'sc', name: 'みかくにん', text: '', amount: 200, at: t - 41 * 86400e3, got: false, vid: '' }, { id: 'bad', name: 'x', amount: 1e9, at: t, got: true }); localStorage.setItem('hct-sc-v1', JSON.stringify(A)); }""")
+        l2c = await b.new_context(viewport={"width": 390, "height": 844}); l2 = await l2c.new_page(); l2.on("pageerror", lambda e: errs.append("admin3: " + str(e))); l2.on("dialog", lambda d: asyncio.ensure_future(d.accept()))
+        deny = lambda r: r.fulfill(status=403, headers={"Access-Control-Allow-Origin": "*"}, body="{}") if r.request.method != "OPTIONS" else r.continue_()
+        await l2.route("**/documents/ledger**", deny); await l2.goto(ADMIN); await wait_for(l2, "!document.getElementById('loginBtn').disabled"); await l2.evaluate("__calTestLogin('u-op', 'op@example.com', 'Op')")
+        await l2.wait_for_function("document.querySelectorAll('#lives .live.on').length === 1", timeout=25000); await l2.click("#ledBox summary"); await l2.wait_for_timeout(2500)
+        want = [["¥1,000", "たろう", "受け取り済み"], ["¥500", "たろう", "まだ"], ["¥3,000", "むかし", "受け取り済み"], ["¥200", "みかくにん", "まだ"]]
+        check("old received ones come from the streamer's phone, broken data does not", await l2.evaluate(LED) == want and "¥4,000（2件）" in await l2.text_content("#ledSum") and await l2.evaluate("!document.querySelector('#ledList b')"), (await l2.evaluate(LED), await l2.text_content("#ledSum")))
+        check("without the new rules it still works here and says so", "この端末にだけ" in await l2.text_content("#ledNote"))
+        await l2.locator("#ledBox").screenshot(path="dev/tests/shots/ledger-phone.png"); fits = await l2.evaluate("document.documentElement.scrollWidth <= 390")
+        await l2.unroute("**/documents/ledger**"); await l2.click('.led:has(.n:text-is("みかくにん")) .rm'); await l2.wait_for_timeout(3000)
+        await l2.reload(); await l2.wait_for_function("document.querySelectorAll('#lives .live.on').length === 1", timeout=25000); await l2.click("#ledBox summary"); await l2.wait_for_timeout(2500)
+        check("removed one does not come back from the phone's copy; fits a phone", await l2.evaluate(LED) == want[:3] and fits and "この端末にだけ" not in await l2.text_content("#ledNote"), await l2.evaluate(LED))
+        # 配信画面のチェックを外す・付けると、つながっている管理サイトの一覧も変わる
+        TOG = "() => [...document.querySelectorAll('#scList .scitem')].find(r => r.textContent.includes('1,000')).querySelector('input').click()"
+        await h.evaluate(TOG); a = await wait_for(l2, f"{LED}[0][2] === 'まだ'", 5000); await h.evaluate(TOG); z = await wait_for(l2, f"{LED}[0][2] === '受け取り済み'", 5000)
+        check("the streamer's own checkbox is followed", a and z)
+        await l2.wait_for_timeout(2500); await l2c.close()
+        await adm.evaluate("document.getElementById('ledBox').open = false"); await adm.reload(); await adm.wait_for_function("document.querySelectorAll('#lives .live.on').length === 1", timeout=25000); await adm.click("#ledBox summary"); await adm.wait_for_timeout(2000)
+        check("the first device sees what the other one gathered", await adm.evaluate(LED) == want[:3], await adm.evaluate(LED))
+        await adm.evaluate("document.getElementById('ledBox').open = false")
+
         # 通知の設定をしていない別の端末（パソコンなど）で管理サイトを開いても、配信者の端末に伝わっている設定を消さない
         CFG = "JSON.parse(localStorage.getItem('hct-push-v1') || '{}')"
         async def device(init=""):
