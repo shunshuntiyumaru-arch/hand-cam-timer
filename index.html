@@ -3181,7 +3181,7 @@ function admOnMsg(a, msg) {
     writeJSON('hct-push-v1', tg ? { topic: tp, tg } : { topic: tp }); return;
   } else if (msg.t === 'scgot' && typeof msg.id === 'string') {
     scMark(msg.id, msg.on !== false); scListUI();
-  } else if (msg.t === 'gsndset' || msg.t === 'gsndget' || msg.t === 'gstd') {
+  } else if (msg.t === 'gsndset' || msg.t === 'gsndname' || msg.t === 'gsndget' || msg.t === 'gstd') {
     gsndAdm(a, msg); return;
   } else if (msg.t === 'capwatch' || msg.t === 'caphold' || msg.t === 'capfix') {
     capAdm(a, msg); return;
@@ -3639,16 +3639,20 @@ function gsndStdLoad() { return gsndQ = gsndQ.then(gsndStdRead).catch(() => {});
 async function gsndStdRead() {
   if (!FB_EMU && /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) return;
   const r = await fetch(FS_BASE + '/giftsounds?pageSize=50&mask.fieldPaths=name&mask.fieldPaths=ver'); if (!r.ok) return;
-  const next = {};
+  const next = {}; let named = false;
   for (const d of (await r.json()).documents || []) {
     const id = d.name.split('/').pop(), ver = fsDec((d.fields || {}).ver) || '', cur = gsnd.std[id];
     if (id !== 'all' && !GIFTS.some(g => g.id === id)) continue;
-    if (cur && cur.ver === ver) { next[id] = cur; continue; }
+    if (cur && cur.ver === ver) {                      // 音は同じ。名前だけ変わっていれば直す
+      const nm = clip(fsDec((d.fields || {}).name), 40); if (nm !== cur.name) { cur.name = nm; named = true; }
+      next[id] = cur; continue;
+    }
     const q = await fetch(FS_BASE + '/giftsounds/' + id); if (q.status === 404) continue; if (!q.ok) throw new Error('giftsounds ' + q.status);
     const f = (await q.json()).fields || {}, wav = gsndBin(Uint8Array.from(atob((f.wav || {}).bytesValue || ''), c => c.charCodeAt(0)));
     if (wav && wav.byteLength) next[id] = { ver: fsDec(f.ver) || '', name: clip(fsDec(f.name), 40), wav };
   }
   const ids = [...new Set([...Object.keys(gsnd.std), ...Object.keys(next)])].filter(id => gsnd.std[id] !== next[id]);
+  if (named) { gsndUI(); if (!ids.length) idbPut(GSND_STD, { map: next }).catch(() => {}); }
   if (!ids.length) return;
   gsnd.std = next; idbPut(GSND_STD, { map: next }).catch(() => {});
   await gsndChanged(ids.map(id => id === 'all' ? 'base' : id));
@@ -3658,6 +3662,10 @@ async function gsndAdm(a, m) {
   if (m.t === 'gstd') { gsndStdLoad(); return; }
   if (!GIFTS.some(g => g.id === m.id)) return;
   if (m.t === 'gsndget') { try { a.conn.send({ t: 'gsndbuf', id: m.id, buf: gsndOf(m.id) }); } catch (_) {} return; }
+  if (m.t === 'gsndname') {                            // 音はそのままで、名前だけ変える
+    const o = gsnd.own[m.id], x = clip(m.name, 40); if (!o || !x) return;
+    o.name = x; idbPut(GSND_OWN, { map: gsnd.own }).catch(() => {}); admPush(true); return;
+  }
   const wav = gsndBin(m.buf);
   if (wav) { try { await gsndDecode(wav); } catch (_) { return; } gsnd.own[m.id] = { name: clip(m.name, 40) || '選んだ音源', wav }; }
   else if (!m.buf) delete gsnd.own[m.id]; else return;

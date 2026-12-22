@@ -43,7 +43,7 @@ h1{font-size:18px;margin:0}
 /* ギフトの音 */
 .gs{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:9px 0;border-top:1px solid rgba(255,255,255,.08)}
 .gs .g{font-weight:700;min-width:7.5em}.gs .n{flex:1;min-width:8em;font-size:13px;color:#99a;overflow-wrap:anywhere}.gs.set .n{color:#86efac;font-weight:700}
-.gs .b{display:flex;gap:6px;margin-left:auto}.gs button{padding:7px 11px;font-size:13px}
+.gs .b{display:flex;gap:6px;margin-left:auto;flex-wrap:wrap}.gs .ed{display:none;gap:6px;flex:1;min-width:14em}.gs .ed input{flex:1;min-width:0;font-size:16px;padding:7px 10px}.gs.nm .ed{display:flex}.gs.nm .n,.gs.nm .b{display:none}.gs button{padding:7px 11px;font-size:13px}
 #oldBox{margin-top:14px}#oldBox>summary{cursor:pointer;color:#9aa4b2;font-size:14px;padding:10px 4px}
 .oldbar{padding:4px 0 10px}#olds{opacity:.75}
 .live>summary{list-style:none;display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:14px;font-size:16px;font-weight:800;cursor:pointer}
@@ -358,7 +358,8 @@ function makePanel(info) {
         r = gsRow(`${g.e} ${g.name}`, '標準に戻す', {
           pick: () => gsPick((wav, name, note) => { if (send({ t: 'gsndset', id: g.id, name, buf: wav })) toast('この配信者の音を決めました' + note, note ? 4500 : 2200); }),
           play: () => { gsAc(); send({ t: 'gsndget', id: g.id }); },
-          reset: () => send({ t: 'gsndset', id: g.id, buf: null })
+          reset: () => send({ t: 'gsndset', id: g.id, buf: null }),
+          name: x => send({ t: 'gsndname', id: g.id, name: x })
         });
         P.snds.set(g.id, r); sb.appendChild(r.el);
       }
@@ -449,12 +450,21 @@ $('#gsFile').addEventListener('change', async e => {
 });
 function gsRow(label, resetText, on) {
   const el = document.createElement('div'); el.className = 'gs';
-  el.innerHTML = '<span class="g"></span><span class="n"></span><span class="b"><button type="button" class="pk">動画・音源を選ぶ</button><button type="button" class="pl hidden">試し聞き</button><button type="button" class="rs hidden"></button></span>';
+  el.innerHTML = '<span class="g"></span><span class="n"></span><form class="ed"><input type="text" maxlength="40" autocomplete="off" enterkeyhint="done" aria-label="音の名前"><button type="submit">保存</button><button type="button" class="cx">やめる</button></form><span class="b"><button type="button" class="nb hidden">名前を変える</button><button type="button" class="pk">動画・音源を選ぶ</button><button type="button" class="pl hidden">試し聞き</button><button type="button" class="rs hidden"></button></span>';
   el.querySelector('.g').textContent = label; el.querySelector('.rs').textContent = resetText;
   [['.pk', on.pick], ['.pl', on.play], ['.rs', on.reset]].forEach(([q, f]) => el.querySelector(q).addEventListener('click', f));
+  const inp = el.querySelector('.ed input'), n = el.querySelector('.n'), close = () => { el.classList.remove('nm'); inp.blur(); };   // 音の名前（最初はファイル名）を、好きなものに変える
+  el.querySelector('.nb').addEventListener('click', () => { inp.value = n.textContent; el.classList.add('nm'); inp.focus(); inp.select(); });
+  el.querySelector('.cx').addEventListener('click', close);
+  el.querySelector('.ed').addEventListener('submit', e => {
+    e.preventDefault(); const x = inp.value.trim().slice(0, 40);
+    if (!x) { toast('名前を入れてください'); return; }
+    if (x !== n.textContent) on.name(x); close();
+  });
   return { el, show(name, none) {
+    if (!name) el.classList.remove('nm');
     el.classList.toggle('set', !!name); el.querySelector('.n').textContent = name || none;
-    ['.pl', '.rs'].forEach(q => el.querySelector(q).classList.toggle('hidden', !name));
+    ['.nb', '.pl', '.rs'].forEach(q => el.querySelector(q).classList.toggle('hidden', !name));
   } };
 }
 const gsErr = e => toast(e.status === 429 ? QUOTA : e.status === 403 ? 'ギフトの音を使うには、Firestore のルールを新しいものに貼り直してください' : 'できませんでした（' + (e.status || e.message) + '）', 5000);
@@ -478,6 +488,7 @@ GS_GIFTS.forEach(([id, label]) => {
       gsAc();
       try { const j = await fs('GET', path, await user.getIdToken()); if (j) gsPlay(Uint8Array.from(atob(j.fields.wav.bytesValue), c => c.charCodeAt(0)).buffer); } catch (e) { gsErr(e); }
     },
+    name: async x => { try { await fs('PATCH', path + '?updateMask.fieldPaths=name&currentDocument.exists=true', await user.getIdToken(), { fields: { name: { stringValue: x } } }); toast('名前を変えました'); gsTell(); await gsLoad(); } catch (e) { gsErr(e); } },
     reset: async () => { try { await fs('DELETE', path, await user.getIdToken()); toast('標準の音をなくしました'); gsTell(); await gsLoad(); } catch (e) { gsErr(e); } }
   });
   gsRows.set(id, r); $('#gsStd').appendChild(r.el); r.show('', id === 'all' ? '最初の音（きらきら）' : '決めていない');

@@ -92,6 +92,20 @@ async def main():
         check("'all the rest' applies only to gifts without their own", await give(va, A, "pencil") == [900] and await give(va, A, "rose") == [500] and await give(vb, B, "rose") == [700])
         check("host sees which gifts are special", "音900.wav" in await A.text_content("#gsndName") and "🌹" in await A.text_content("#gsndName"), await A.text_content("#gsndName"))
 
+        # 名前を変える（音はそのまま）。標準と、この配信者だけの音の両方
+        reqs0 = []; A.on("request", lambda q: reqs0.append(q.url) if "giftsounds/" in q.url else None)
+        async def rename(row, x, key=None):
+            await adm.click(row + " .nb"); await adm.fill(row + " .ed input", x)
+            await (adm.press(row + " .ed input", "Enter") if key else adm.click(row + ' .ed button[type=submit]'))
+        await rename(S("ほかのギフト全部"), "ピコーン"); await rename(R, "ねこの声", True)
+        await adm.locator(S("ほかのギフト全部") + ' .n:text-is("ピコーン")').wait_for(timeout=8000); await adm.locator(R + ' .n:text-is("ねこの声")').wait_for(timeout=8000); await A.wait_for_timeout(1200)
+        check("sounds can be renamed, streamer's screen follows, nothing is downloaded again", "ピコーン" in await A.text_content("#gsndName") and not reqs0, (await A.text_content("#gsndName"), reqs0))
+        check("renaming leaves the sounds alone", await give(va, A, "pencil") == [900] and await give(va, A, "rose") == [500])
+        await adm.click(R + " .nb"); await adm.fill(R + " .ed input", "やっぱりやめ"); await adm.wait_for_timeout(2500); editing = await adm.input_value(R + " .ed input")
+        await adm.set_viewport_size({"width": 390, "height": 844}); fits = await adm.evaluate("document.documentElement.scrollWidth <= 390"); await adm.locator(R).screenshot(path="dev/tests/shots/gs-name.png"); await adm.locator("#gsBox").screenshot(path="dev/tests/shots/gs-admin-phone.png"); await adm.set_viewport_size({"width": 820, "height": 1180})
+        await adm.click(R + " .cx")
+        check("typing is not interrupted, cancel keeps the name, fits a phone", editing == "やっぱりやめ" and fits and await adm.text_content(R + " .n") == "ねこの声")
+
         # 残ること：管理サイトを閉じても、配信者が開き直しても、新しい視聴者・新しい配信者にも
         await adm.close()
         reqs = []; A.on("request", lambda q: reqs.append(q.url) if "giftsounds" in q.url else None)
@@ -108,8 +122,8 @@ async def main():
         # 戻す
         adm = await page(adm.context, "admin"); await adm.goto(ADMIN); await wait_for(adm, "!document.getElementById('vMain').classList.contains('hidden')", 20000)
         await wait_for(adm, "document.querySelectorAll('#lives .live.on').length === 3", 30000); await adm.click("#gsBox summary")
-        check("admin site shows the saved names again", "音700.wav" in await adm.text_content(S("🌹 バラ")) and "音900.wav" in await adm.text_content(S("ほかのギフト全部")))
-        await adm.click(panel("Aさん") + " > summary"); await adm.click(R + " .rs"); await A.wait_for_timeout(1200)
+        check("admin site shows the saved names again", "音700.wav" in await adm.text_content(S("🌹 バラ")) and "ピコーン" in await adm.text_content(S("ほかのギフト全部")))
+        await adm.click(panel("Aさん") + " > summary"); check("the individual name survives the streamer's reload", await adm.text_content(R + " .n") == "ねこの声"); await adm.click(R + " .rs"); await A.wait_for_timeout(1200)
         check("individual back to the standard", await give(va, A, "rose") == [700] and await adm.text_content(R + " .n") == "標準と同じ")
         await adm.click(S("🌹 バラ") + " .rs"); await A.wait_for_timeout(1500)
         check("standard removed: falls to 'all the rest'", await give(va, A, "rose") == [900] and await give(vb, B, "rose") == [900])
