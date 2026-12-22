@@ -15,7 +15,7 @@ iPhoneのSafariでこのページを開き、LINEの「画面シェア」で流�
 - main への反映（公開）はユーザーの許可を待たなくてよい（2026-12-21 にユーザーが許可）。最後の全体テストが通ったら作業ブランチと main に push し、反映したことをあとで伝える
 - テスト（`dev/tests`）は、変更した部分に関係するものだけを1回実行する。全体のテストは、最後（push の前）に1回だけ
   - 起動：リポジトリ直下で `python3 -m http.server 8765`
-  - 実行：`python3 dev/tests/test_page.py` / `test_eta.py` / `test_tap.py` / `test_guides.py` / `test_zoom.py` / `test_text.py` / `test_live.py` / `test_chat.py` / `test_audio.py` / `test_viewer_msg.py` / `test_dup.py` / `test_reconnect.py` / `test_remember.py` / `test_notes.py` / `test_gift.py` / `test_pip.py` / `test_orient.py` / `test_watchers.py` / `test_keyboard.py` / `test_likes.py` / `test_post.py` / `test_admin.py` / `test_calendar.py` / `test_syslog.py` / `test_support.py` / `test_ice.py` / `test_room.py` / `test_roompass.py` / `test_caption.py` / `test_giftsound.py` / `test_giftsound_admin.py`（Playwright と Chrome の仮カメラを使う）
+  - 実行：`python3 dev/tests/test_page.py` / `test_eta.py` / `test_tap.py` / `test_guides.py` / `test_zoom.py` / `test_text.py` / `test_live.py` / `test_chat.py` / `test_audio.py` / `test_viewer_msg.py` / `test_dup.py` / `test_reconnect.py` / `test_remember.py` / `test_notes.py` / `test_gift.py` / `test_pip.py` / `test_orient.py` / `test_watchers.py` / `test_keyboard.py` / `test_likes.py` / `test_post.py` / `test_admin.py` / `test_calendar.py` / `test_syslog.py` / `test_support.py` / `test_ice.py` / `test_room.py` / `test_roompass.py` / `test_caption.py` / `test_giftsound.py` / `test_giftsound_admin.py` / `test_caption_admin.py`（Playwright と Chrome の仮カメラを使う）
 - 頼まれていないベンチマーク、新旧の比較、通ったテストの再実行はしない。ただし、不具合の修正では、直す前に失敗して直した後に通ることを確かめてよい。テストが通ったあとにコードを変えたら、関係するテストはもう一度実行する
 - 再現しにくいバグや、データ移行のような危険な変更は、必要なだけ確認してよい（上の2つより優先）
 - 頼まれたことだけをやる。ほかに直した方がいい点を見つけたら、手を付けずに最後に列挙する
@@ -171,6 +171,11 @@ iPhoneのSafariでこのページを開き、LINEの「画面シェア」で流�
   - 配信側：`navigator.audioSession.type` を `auto` にしてからマイクを取り、取れたら `play-and-record`（`audioAs`）。配信中にイヤホンをつないだ・外したとき（`devicechange` で音の機器の顔ぶれが変わったとき）も指定し直す。配信を止めたら `playback` → `auto` に戻す
   - 視聴側：画面に触れてからではなく、最初から `playback` にする
   - `test_audio.py` で指定の順番だけを確認（`audioSession` は偽物）。**本当にイヤホンから出るかは実機で未確認**
+- 2026-12-22（字幕の変更その2、ユーザーの希望）：管理サイトで字幕を見て直せるようにし、出ている時間を延ばした
+  - 出る時間：6秒 → 最後に変わってから20秒（`CAP_KEEP`）。1文ずつ行に分け、直近の3文まで（合わせて100文字まで）並べる。行の管理は配信者の端末（`cap.lines`）で、消す時刻もそちらが決める。視聴者には `cap` の `l`（行の配列）で送る。字幕の高さの分だけコメント欄が上がる
+  - 直す：配信ごとの枠の「字幕を見て直す」。流れてきた文を直して「直す」か Enter で、視聴者の画面でもその場で入れ替わる。直す欄に触れている間は消えない（`caphold`）。消えた文を直すと、もう一度出る。「消す」で消す。話している途中の文を直したときは、続きの言葉が直した文の後ろに足される（`capfix`）。直した言葉は覚えない（次に同じ間違いをしても自動では直らない。辞書はユーザーの希望で付けていない）
+  - 開いている間は、視聴者がだれも字幕を出していなくても、配信者の端末が声を文字にする（`capwatch`）。管理サイトが10秒ごとに合図を送り、35秒途切れたら止まる。配信画面には「声を文字にしています（字幕）。」と出る（管理サイトのことは書かない）
+  - `test_caption.py` / `test_caption_admin.py`（音声認識は偽物）で確認。**実機は未確認**。iPhone の音声認識が文の区切りを知らせてこないと、長い1行のままになるかもしれない
 ## まだ確認できていないこと（実機テストが必要）
 - iPhoneのSafariでカメラを使いながら、LINEの画面シェアをする組み合わせ。LINEが裏に回ったときにSafariがカメラを使えるか、通話の音声に影響しないか
 - 実機でのタップ修正の効き具合

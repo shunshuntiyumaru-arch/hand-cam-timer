@@ -145,10 +145,11 @@ body.chathide #chat{display:none}
 #cap{position:fixed;left:calc(10px + env(safe-area-inset-left));right:calc(76px + env(safe-area-inset-right));bottom:calc(16px + env(safe-area-inset-bottom));z-index:31;
   display:none;pointer-events:none;font-size:17px;font-weight:700;line-height:1.4;color:#fff}
 #cap span{background:rgba(0,0,0,.72);padding:2px 8px;border-radius:6px;-webkit-box-decoration-break:clone;box-decoration-break:clone;overflow-wrap:anywhere}
+#cap div+div{margin-top:4px}
 body.capon #cap.on{display:block}
 body.viewer #cap{right:calc(10px + env(safe-area-inset-right));bottom:calc(64px + env(safe-area-inset-bottom))}
-body.capon.viewer:not(.capoff) #chat{bottom:calc(124px + env(safe-area-inset-bottom))}
-body.capon.viewer:not(.capoff) #notesOpen{bottom:calc(124px + env(safe-area-inset-bottom))}
+body.capon.viewer:not(.capoff) #chat{bottom:calc(72px + max(52px,var(--caph,0px)) + env(safe-area-inset-bottom))}
+body.capon.viewer:not(.capoff) #notesOpen{bottom:calc(72px + max(52px,var(--caph,0px)) + env(safe-area-inset-bottom))}
 body.capoff #cap,body.edit #cap,body.tile #cap{display:none!important}
 #capBtn{position:fixed;left:calc(10px + env(safe-area-inset-left));top:calc(82px + env(safe-area-inset-top));z-index:42;display:none;
   padding:7px 12px;border-radius:999px;border:1px solid rgba(255,255,255,.22);background:rgba(0,0,0,.55);color:#fff;font:inherit;font-size:12px;font-weight:700;white-space:nowrap}
@@ -516,7 +517,7 @@ p[data-guide],li[data-guide]{position:relative;padding-right:30px}
   <div id="hostWatch" class="hidden"></div>
   <div id="liveBadge"><span class="dot"></span>LIVE <span id="liveBadgeN">0</span><span class="lk">❤️ <span id="liveLikeN">0</span></span></div>
   <div id="chat" aria-live="polite"></div>
-  <div id="cap"><span></span></div>
+  <div id="cap"></div>
   <div id="scBig" class="hidden"><div class="h"><span class="n"></span><span class="a"></span></div><div class="b"></div></div>
   <div id="camMsg" class="hidden">
     <div id="camMsgText">カメラを準備しています…</div>
@@ -718,7 +719,7 @@ p[data-guide],li[data-guide]{position:relative;padding-right:30px}
       <label class="chk"><input type="checkbox" id="chkNFlash">コメントが来たら大きく知らせる</label>
       <label class="chk"><input type="checkbox" id="chkNSound">音でも知らせる<span class="gi" data-guide="nsound-mic">（声を届けているときは、配信にも少し入ります）</span></label>
       <label class="chk"><input type="checkbox" id="chkMic">音声</label>
-      <p class="note" data-guide="cap-note">視聴者が字幕を出している間は、声を文字にするために、マイクの音がブラウザの会社（iPhone なら Apple）に送られることがあります。</p>
+      <p class="note" data-guide="cap-note">字幕を作っている間は、声を文字にするために、マイクの音がブラウザの会社（iPhone なら Apple）に送られることがあります。</p>
       <p class="note hidden" id="capState" role="status"></p>
       <label class="field">視聴用のリンク<input type="text" id="liveUrl" readonly aria-label="視聴用のリンク"></label>
       <div class="row"><button type="button" id="liveShare">リンクを送る</button><button type="button" id="liveCopy">コピー</button></div>
@@ -1684,7 +1685,7 @@ $('#unwipeBtn').addEventListener('click', () => { S.ui.hiddenGuides = []; save()
    配信する側：カメラ映像（と声）を視聴者ごとに直接送り、タイマー・問題数・文字・画像の状態はデータで送る。
    視聴する側：同じページを #watch=ID で開き、受け取った状態でタイマーなどを描き直す（文字がにじまない）。
    待ち合わせ（最初に互いを見つける）だけ PeerJS の公開サーバーを使う。映像と声は暗号化されて直接届く。 */
-const cap = { on: false, rec: null, err: false, fails: 0, timer: 0, next: '', sent: '', again: 0, guard: 0, msg: '' };   // 字幕の状態
+const cap = { on: false, rec: null, err: false, fails: 0, timer: 0, sent: '', again: 0, guard: 0, msg: '', lines: [], cur: null, seq: 0, last: 0, admSent: '' };   // 字幕の状態
 const LIVE_MAX = /[?&]room=1\b/.test(location.search) || localStorage.getItem('hct-beta-room') === '1' ? 8 : 5;   // 視聴は3人程度を想定。みんなで勉強（β）を使うときだけ、仲間の3人も入るので8人で打ち切る
 const LKEY = 'hct-live-v1';
 const SIG = (() => {                                   // テスト用：?sig=127.0.0.1:9000 で待ち合わせサーバーを差し替え
@@ -1951,7 +1952,7 @@ function liveAccept(conn) {
     if (msg.admin !== undefined) {                     // 管理ページから（視聴者には数えない）
       if (!admKeyOk(msg.admin)) { setTimeout(() => kick('badadmin'), 1000); return; }
       v.admin = true; live.admins.add(v);
-      conn.on('close', () => { live.admins.delete(v); });
+      conn.on('close', () => { live.admins.delete(v); if (v.capWatch) capSync(); });
       conn.send(admSnapshot());
       return;
     }
@@ -1969,7 +1970,7 @@ function liveAccept(conn) {
     live.viewers.set(conn.peer, v);
     v.vid = /^[a-z0-9]{12,40}$/.test(msg.vid || '') ? msg.vid : '';
     v.name = clip(msg.name, 20) ? viewerName(msg.name) : '';
-    v.capWant = msg.cap === true;
+    v.capWant = msg.cap === true; cap.sent = '';
     conn.send({ t: 'welcome' });
     if (v.vid) conn.send({ t: 'coins', n: coinGet(v.vid) });
     if (chatLog.length) conn.send({ t: 'chatlog', list: chatLog });
@@ -2607,7 +2608,7 @@ function viewerName(n) {
 function liveOnMsg(v, msg) {
   if (msg.t === 'name') { const n = clip(msg.name, 20) ? viewerName(msg.name) : ''; if (n !== v.name) { v.name = n; liveUI(live.state); } return; }
   if (msg.t === 'like') { likeRecv(v, msg.n); return; }
-  if (msg.t === 'capwant') { v.capWant = msg.on === true; capSync(); return; }
+  if (msg.t === 'capwant') { v.capWant = msg.on === true; cap.sent = ''; capSync(); if (cap.on) capSend(); return; }
   if (msg.t !== 'chat' && msg.t !== 'sc' && msg.t !== 'gift') return;
   const now = Date.now();
   if ((msg.t === 'chat' || msg.t === 'sc') && v.vid && muteBook()[v.vid]) { try { v.conn.send({ t: 'chatng' }); } catch (_) {} return; }   // 管理ページでコメント禁止にされた人
@@ -3125,7 +3126,7 @@ function admSnapshot() {
     vid: i, name: (on.get(i) || {}).name || (K[i] || {}).name || (C[i] || {}).name || (B[i] && B[i].name) || '名前なし',
     online: on.has(i), coins: coinGet(i), likes: Math.floor((live.likeBy || {})[i] || 0),
     mul: Math.floor(+M.by[i]) >= 1 ? Math.floor(+M.by[i]) : 0, muted: !!U[i], banned: !!B[i] }));
-  return { t: 'adm', state: live.state, total: live.likes, defMul: M.def, list,
+  return { t: 'adm', cap: cap.on ? 1 : 0, state: live.state, total: live.likes, defMul: M.def, list,
     gifts: GIFTS.map(g => ({ id: g.id, e: g.e, name: g.name, cost: g.cost, def: GIFT_DEFAULT[g.id], snd: (gsnd.own[g.id] || {}).name || '' })) };
 }
 let admTimer = 0;
@@ -3166,6 +3167,8 @@ function admOnMsg(a, msg) {
     scMark(msg.id, msg.on !== false); scListUI();
   } else if (msg.t === 'gsndset' || msg.t === 'gsndget' || msg.t === 'gstd') {
     gsndAdm(a, msg); return;
+  } else if (msg.t === 'capwatch' || msg.t === 'caphold' || msg.t === 'capfix') {
+    capAdm(a, msg); return;
   } else if (msg.t === 'giftcost') {
     const g = GIFTS.find(x => x.id === msg.id); if (!g) return;
     const m = readJSON(GCKEY) || {}, c = Math.floor(+msg.cost);
@@ -3899,17 +3902,22 @@ setInterval(() => { if (!WATCH && !POST) roomSync(); }, 15000);
 /* ---------- 字幕：配信者の声を、ブラウザの音声認識（Web Speech API）で文字にして視聴者へ送る ----------
    出すかどうかは視聴者が自分の画面で選ぶ（最初は出さない）。文字にするのは配信者の端末で、出している視聴者が1人でもいる間だけ動かす。
    iPhone では、声の配信と音声認識がマイクを取り合うことがあるので、配信の声が止まったら字幕のほうをやめて声を戻す。
-   マイクをミュートしている間は認識も止める（ミュート中の声を文字にして流さないため） */
+   マイクをミュートしている間は認識も止める（ミュート中の声を文字にして流さないため）。
+   文は1つずつ行（cap.lines）にして、最後に変わってから CAP_KEEP の間、新しいほうから3行まで出す。
+   管理サイトで「字幕を見て直す」を開くと、そこにも行を送る。直す欄に触れている行は消さず、直した文は視聴者の画面でもその場で入れ替わる（消えたあとなら、もう一度出す） */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-const CAP_MAX = 40, CAPON_KEY = 'hct-capon-v1';
+const CAP_LINE = 60, CAP_ALL = 100, CAP_ROWS = 3, CAP_KEEP = 20000, CAP_HOLD = 30000, CAPON_KEY = 'hct-capon-v1';
 let capHide = 0;
 function capApply(m) {                                 // 視聴者：届いた文字を出す。on は「この配信で字幕を使えるか」
   if (m.err && document.body.classList.contains('capon') && capWanted()) toast('字幕を続けられなくなりました', 3000);
   document.body.classList.toggle('capon', !!m.on);
-  const el = $('#cap'), x = m.on ? String(m.x || '').slice(-CAP_MAX) : '';
+  const el = $('#cap'), L = m.on && Array.isArray(m.l) ? m.l.slice(-CAP_ROWS).map(x => String(x || '').slice(-CAP_LINE)).filter(Boolean) : [];
   clearTimeout(capHide);
-  el.firstElementChild.textContent = x; el.classList.toggle('on', !!x);
-  if (x) capHide = setTimeout(() => el.classList.remove('on'), 6000);
+  el.textContent = '';
+  L.forEach(x => { const d = document.createElement('div'), s = document.createElement('span'); s.textContent = x; d.appendChild(s); el.appendChild(d); });
+  el.classList.toggle('on', !!L.length);
+  document.body.style.setProperty('--caph', el.offsetHeight + 'px');   // 字幕の高さの分だけ、コメント欄を上げる
+  if (L.length) capHide = setTimeout(() => capApply({ on: true }), 90000);   // 消すのは配信者の端末からの知らせ。届かなかったときのため
 }
 const capWanted = () => !!WATCH && !TILE && localStorage.getItem(CAPON_KEY) === '1';
 function capBtnUI() {
@@ -3918,27 +3926,72 @@ function capBtnUI() {
 }
 $('#capBtn').addEventListener('click', () => {
   if (capWanted()) localStorage.removeItem(CAPON_KEY); else localStorage.setItem(CAPON_KEY, '1');
-  capBtnUI(); $('#cap').classList.remove('on');
+  capBtnUI(); capApply({ on: document.body.classList.contains('capon') });
   if (VW.conn && VW.conn.open) try { VW.conn.send({ t: 'capwant', on: capWanted() }); } catch (_) {}
 });
 function capSay(t) { cap.msg = t; $('#capState').textContent = t; $('#capState').classList.toggle('hidden', !t); }
 const capTell = m => live.viewers.forEach(v => { if (v.capWant && v.conn.open) try { v.conn.send(m); } catch (_) {} });   // 文字は、字幕を出している人にだけ送る
-function capSend(x) {                                  // 途中の文字は0.3秒に1回までにまとめる
-  cap.next = x; if (cap.timer) return;
-  const go = () => { cap.timer = 0; if (!cap.on || cap.next === cap.sent) return; cap.sent = cap.next; capTell({ t: 'cap', on: true, x: cap.next }); cap.timer = setTimeout(go, 300); };
-  go();
+const capText = l => l.fix ? l.fix.x + (l.raw.startsWith(l.fix.o) ? l.raw.slice(l.fix.o.length) : '') : l.raw;   // 話している途中で直されたら、続きの言葉は直した文の後ろに足す
+const capUntil = l => Math.max(l.at + CAP_KEEP, l.hold || 0);
+function capPut(x, fin) {                              // 認識した文字を行に入れる
+  let l = cap.cur; const now = Date.now(), last = cap.lines[cap.lines.length - 1];
+  if (!l && fin && last && now - last.at < 3000 && x.startsWith(last.raw)) l = last;   // 同じ文を2回続けて知らせてくるブラウザがある
+  if (!l) { l = { i: ++cap.seq, raw: '', at: now, fix: null, hold: 0 }; cap.lines.push(l); if (cap.lines.length > 12) cap.lines.shift(); }
+  if (l.raw !== x) { l.raw = x; l.at = now; }
+  cap.cur = fin ? null : l;
+  capSend();
+}
+function capSend() {                                   // 0.3秒に1回までにまとめて送る
+  clearTimeout(cap.timer); cap.timer = setTimeout(capFlush, Math.max(0, cap.last + 300 - Date.now()));
+}
+function capFlush() {
+  clearTimeout(cap.timer); if (!cap.on) return;
+  const now = cap.last = Date.now(), show = []; let n = 0;
+  for (const l of cap.lines.filter(l => capUntil(l) > now).reverse()) {   // 新しいほうから、入る分だけ
+    const x = capText(l).slice(-CAP_LINE); if (!x) continue;
+    if (show.length >= CAP_ROWS || (show.length && n + x.length > CAP_ALL)) break;
+    show.unshift({ i: l.i, x }); n += x.length;
+  }
+  const L = show.map(s => s.x), key = L.join('\n'), adm = JSON.stringify([key, cap.lines.map(l => [l.i, capText(l)])]);
+  if (key !== cap.sent) { cap.sent = key; capTell({ t: 'cap', on: true, l: L, x: L.join(' ').slice(-40) }); }   // x は、読み込み直していない古い画面のため
+  if (adm !== cap.admSent) { cap.admSent = adm; live.admins.forEach(a => { if (a.capWatch) capAdmSend(a, show); }); }
+  const ends = cap.lines.map(capUntil).filter(t => t > now);
+  if (ends.length) cap.timer = setTimeout(capFlush, Math.min(...ends) - now + 20);   // 次に行が消える時刻
+}
+/* ---- 管理サイト：字幕を見て直す ---- */
+function capAdmSend(a, show) {
+  const on = new Set(show.map(s => s.i));
+  try { a.conn.send({ t: 'capadm', on: cap.on, l: cap.lines.map(l => ({ i: l.i, x: capText(l).slice(-300), show: on.has(l.i) })) }); } catch (_) {}
+}
+function capAdm(a, msg) {
+  if (msg.t === 'capwatch') {
+    a.capAt = Date.now(); if (!!a.capWatch === (msg.on === true)) return;   // 10秒ごとの「見ています」の合図
+    a.capWatch = msg.on === true; cap.admSent = ''; capSync(); if (cap.on) capSend(); else if (a.capWatch) capAdmSend(a, []);
+    return;
+  }
+  const l = cap.lines.find(l => l.i === msg.i); if (!l || !a.capWatch) return;
+  if (msg.t === 'caphold') l.hold = msg.on && capUntil(l) > Date.now() ? Date.now() + CAP_HOLD : 0;   // 直している間は消さない（もう消えた行は、直すまで出さない）
+  else {
+    const o = String(msg.o || ''), now = capText(l), rest = o && now.slice(-300).startsWith(o) ? now.slice(-300).slice(o.length) : '';   // 直している間に話した続き
+    l.fix = { o: rest && l.raw.endsWith(rest) ? l.raw.slice(0, -rest.length) : l.raw, x: now.slice(0, -300) + clip(msg.x, 300) };
+    l.at = Date.now(); l.hold = 0;
+  }
+  capSend();
 }
 function capStop() {
-  const rec = cap.rec; cap.rec = null; clearTimeout(cap.again); clearTimeout(cap.guard); cap.guard = 0; clearTimeout(cap.timer); cap.timer = 0; cap.next = cap.sent = '';
+  const rec = cap.rec; cap.rec = null; clearTimeout(cap.again); clearTimeout(cap.guard); cap.guard = 0; cap.cur = null;   // 出ている行は、時間がきたら消える
   if (rec) try { rec.abort(); } catch (_) {}
 }
 function capFail(t) { cap.err = true; capStop(); capSay(t); capSync(); }
 function capSync() {                                   // 見たい人とマイクの状態に合わせて、始める・止める
   if (WATCH || POST) return;
   const t = live.mic, on = !!(SR && t && live.state !== 'off' && !cap.err);   // on なら視聴者の画面に「字幕を出す」ボタンが出る
-  if (on !== cap.on) { cap.on = on; liveBroadcast({ t: 'cap', on, err: cap.err }); }
+  if (on !== cap.on) {
+    cap.on = on; cap.sent = cap.admSent = ''; cap.lines = []; cap.cur = null;
+    liveBroadcast({ t: 'cap', on, err: cap.err }); admPush(true); live.admins.forEach(a => { if (a.capWatch) capAdmSend(a, []); });
+  }
   if (cap.err) return;
-  if (!on || ![...live.viewers.values()].some(v => v.capWant)) { capStop(); capSay(''); return; }
+  if (!on || ![...live.viewers.values()].some(v => v.capWant) && ![...live.admins].some(a => a.capWatch)) { capStop(); capSay(''); return; }
   if (!t.enabled || document.visibilityState !== 'visible') { capStop(); capSay(t.enabled ? '' : 'マイクをミュートしているので、字幕も止めています。'); return; }
   const bad = t.muted || t.readyState === 'ended';
   if (bad && cap.rec && !cap.guard) cap.guard = setTimeout(() => {
@@ -3953,18 +4006,16 @@ function capStart() {
   clearTimeout(cap.again);
   const rec = new SR(); cap.rec = rec;
   rec.lang = 'ja-JP'; rec.continuous = true; rec.interimResults = true;
-  let last = '';
-  rec.onstart = () => { if (cap.rec === rec) capSay('視聴者が字幕を出しています。'); };
+  rec.onstart = () => { if (cap.rec === rec) capSay('声を文字にしています（字幕）。'); };
   rec.onresult = e => {
     if (cap.rec !== rec) return;
     cap.fails = 0;
     let mid = '';
     for (let i = e.resultIndex; i < e.results.length; i++) {
       const x = e.results[i][0].transcript.trim(); if (!x) continue;
-      if (e.results[i].isFinal) last = x; else mid += x;
+      if (e.results[i].isFinal) capPut(x, true); else mid += x;
     }
-    const x = mid ? (last ? last + ' ' + mid : mid) : last;
-    if (x) capSend(x.slice(-CAP_MAX));
+    if (mid) capPut(mid, false);
   };
   rec.onerror = e => {
     if (cap.rec !== rec) return;
@@ -3974,13 +4025,14 @@ function capStart() {
   };
   rec.onend = () => {                                  // しばらく黙っていたり長く続いたりすると勝手に終わるので、始め直す
     if (cap.rec !== rec) return;
-    cap.rec = null; clearTimeout(cap.again);
+    cap.rec = null; cap.cur = null; clearTimeout(cap.again);
     cap.again = setTimeout(capSync, 400 + cap.fails * 1500);
   };
   try { rec.start(); } catch (e) { capFail('字幕を始められませんでした（' + (e && e.name || e) + '）。'); }
 }
 if (!WATCH && !POST) {
   document.addEventListener('visibilitychange', capSync);
+  setInterval(() => live.admins.forEach(a => { if (a.capWatch && Date.now() - a.capAt > 35000) { a.capWatch = false; capSync(); } }), 5000);   // 管理サイトが閉じられたら、声を文字にするのをやめる（閉じた知らせは来ないことがある）
 } else capBtnUI();
 
 /* ---------- 起動 ---------- */

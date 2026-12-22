@@ -21,7 +21,7 @@ FAKE = """(() => {
   const g = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices); window.__mics = [];
   navigator.mediaDevices.getUserMedia = async c => { const s = await g(c); window.__mics.push(...s.getAudioTracks()); return s; };
 })();"""
-CAP = "document.querySelector('#cap span').textContent"
+CAP = "[...document.querySelectorAll('#cap span')].map(e => e.textContent).join('/')"
 SHOWN = "getComputedStyle(document.getElementById('cap')).display !== 'none'"
 
 async def main():
@@ -54,7 +54,7 @@ async def main():
         await h.evaluate("__on()[0].say('今日は微分をやります', true)")
         check("final text replaces it", await wait_for(v, f"{CAP} === '今日は微分をやります'", 3000))
         await h.evaluate("__on()[0].say('<b>' + 'あ'.repeat(200))"); await v.wait_for_timeout(700)
-        check("long text keeps only the end, no HTML", await v.evaluate(CAP) == "あ" * 40 and await v.evaluate("!document.querySelector('#cap b')"))
+        check("long text keeps only the end, earlier sentence stays above, no HTML", await v.evaluate(CAP) == "今日は微分をやります/" + "あ" * 60 and await v.evaluate("!document.querySelector('#cap b')"))
         await v.evaluate("1"); await v.screenshot(path="dev/tests/shots/cap-viewer.png")
         box = await v.evaluate("""() => { const r = i => document.getElementById(i).getBoundingClientRect(); return [r('cap').bottom, r('chatBar').top, r('chat').bottom, r('cap').top, r('capBtn').top, r('chatHide').bottom]; }""")
         check("caption does not overlap chat, input bar, buttons", box[0] <= box[1] and box[2] <= box[3] and box[4] >= box[5], box)
@@ -75,7 +75,11 @@ async def main():
         check("host's own screen has no captions", not await h.evaluate(SHOWN) and await wait_for(v2, f"{CAP}.includes('判別式') || {CAP}.includes('確かめます')", 3000))
         n = await h.evaluate("__recs.length"); await h.evaluate("__on()[0].end()")
         check("restarts when the browser ends it", await wait_for(h, f"__recs.length === {n + 1} && __on().length === 1", 4000))
-        check("caption disappears after silence", await wait_for(v2, f"!({SHOWN})", 9000))
+        await h.evaluate("['一つ目','二つ目','三つ目','四つ目'].forEach(x => __on()[0].say(x, true))")
+        check("last three sentences stay", await wait_for(v2, f"{CAP} === '二つ目/三つ目/四つ目'", 3000), await v2.evaluate(CAP))
+        await v2.wait_for_timeout(17000)
+        check("still there after 17 seconds", await v2.evaluate(SHOWN) and "四つ目" in await v2.evaluate(CAP))
+        check("caption disappears after 20 seconds of silence", await wait_for(v2, f"!({SHOWN})", 6000))
         if not await h.evaluate("document.body.classList.contains('edit')"): await h.evaluate("document.getElementById('gear').click()"); await h.click("#liveBtn")
         await h.check("#chkMicMute"); await h.wait_for_timeout(1500)
         check("muted mic stops recognition", await h.evaluate("__on().length") == 0)
@@ -110,4 +114,5 @@ async def main():
         await b.close()
     if proc: proc.terminate()
     print(f"\n{sum(results)}/{len(results)} passed")
-asyncio.run(main())
+if __name__ == "__main__":
+    asyncio.run(main())

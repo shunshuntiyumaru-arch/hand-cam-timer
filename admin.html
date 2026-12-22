@@ -36,6 +36,10 @@ h1{font-size:18px;margin:0}
 #iceBox{background:#1b2230;border:1px solid #2b3447;border-radius:12px;padding:4px 14px 12px;margin-bottom:12px}#iceBox>summary{cursor:pointer;font-weight:800;padding:10px 0}#iceBox .fld{display:block;margin:8px 0;font-size:13px;color:#9aa4b2}#iceBox input{display:block;width:100%;margin-top:4px;padding:10px;border-radius:8px;border:1px solid #3a455c;background:#10151f;color:#fff;font-size:15px}
 #tgBox,#pushBox,#gsBox{background:#1b2230;border:1px solid #2b3447;border-radius:12px;padding:4px 14px 12px;margin-bottom:12px}#tgBox>summary,#pushBox>summary,#gsBox>summary{cursor:pointer;font-weight:800;padding:10px 0}
 #tgBox .fld,#pushBox .fld{display:block;margin:8px 0;font-size:13px;color:#9aa4b2}#tgBox input,#pushBox input{display:block;width:100%;margin-top:4px;padding:10px;border-radius:8px;border:1px solid #3a455c;background:#10151f;color:#fff;font-size:15px}
+/* 字幕を見て直す */
+.capl{margin-top:8px}.capl .cr{display:flex;gap:6px;align-items:center;padding:6px 0;border-top:1px solid rgba(255,255,255,.08)}
+.capl .cr input{flex:1;font-size:16px;min-width:0;width:auto}.capl .cr button{padding:8px 11px;font-size:13px;white-space:nowrap}
+.capl .cr:not(.show) input{opacity:.55}.capl .cr.show input{border-color:#4ade80}
 /* ギフトの音 */
 .gs{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:9px 0;border-top:1px solid rgba(255,255,255,.08)}
 .gs .g{font-weight:700;min-width:7.5em}.gs .n{flex:1;min-width:8em;font-size:13px;color:#99a;overflow-wrap:anywhere}.gs.set .n{color:#86efac;font-weight:700}
@@ -238,6 +242,7 @@ function makePanel(info) {
   el.innerHTML = '<summary><span class="nm"></span><span class="st">つなぎ中</span><span class="meta sp"></span><span class="meta tot"></span></summary>' +
     '<div class="body"><h2>1タップで送れるハートの数（この配信の標準）</h2><div class="bar def"></div>' +
     '<h2>視聴者</h2><div class="list"><div class="none">まだだれもいません</div></div>' +
+    '<h2>字幕</h2><button type="button" class="capw">字幕を見て直す</button><div class="note capn hidden"></div><div class="capl"></div>' +
     '<h2>ギフトの値段（コイン）</h2><div class="gc"></div>' +
     '<h2>ギフトの音（この配信者だけ）</h2><div class="gsl"></div></div>';
   P.el = el;
@@ -246,6 +251,37 @@ function makePanel(info) {
     toast('この配信につながっていません'); return false;
   };
   P.send = send;
+  /* 字幕：流れてきた文を直すと、視聴者の画面でもその場で入れ替わる。開いている間は、視聴者がだれも出していなくても配信者の端末が声を文字にする */
+  const capw = el.querySelector('.capw'), capn = el.querySelector('.capn'), capl = el.querySelector('.capl'), caps = new Map();
+  const capUI = () => {
+    capw.textContent = P.capOn ? '字幕を見るのをやめる' : '字幕を見て直す'; capw.classList.toggle('on', !!P.capOn);
+    const t = !P.capOn ? '' : P.capCan === undefined ? 'この配信者がページを読み込み直すと使えます。' : !P.capCan ? 'この配信では字幕を使えません（音声がオフか、配信者のブラウザが対応していません）。'
+      : caps.size ? '緑の枠の文が、いま視聴者に出ています。直している間は消えません。消えた文を直すと、もう一度出ます。' : '配信者が話すと、ここに字幕が出ます。';
+    capn.textContent = t; capn.classList.toggle('hidden', !t);
+  };
+  const capClear = () => { caps.forEach(r => { clearInterval(r.t); r.el.remove(); }); caps.clear(); };
+  capw.addEventListener('click', () => { if (!send({ t: 'capwatch', on: !P.capOn })) return; P.capOn = !P.capOn; capClear(); capUI(); });
+  setInterval(() => { if (P.capOn && P.ok && P.conn && P.conn.open) try { P.conn.send({ t: 'capwatch', on: true }); } catch (_) {} }, 10000);   // 途切れると、配信者の端末は字幕づくりをやめる
+  window.addEventListener('pagehide', () => { if (P.capOn && P.conn && P.conn.open) try { P.conn.send({ t: 'capwatch', on: false }); } catch (_) {} });
+  const capRow = i => {
+    const d = document.createElement('div'); d.className = 'cr'; d.innerHTML = '<input type="text" maxlength="300" autocomplete="off" aria-label="字幕の文"><button type="button">直す</button><button type="button">消す</button>';
+    const inp = d.querySelector('input'), [fix, del] = d.querySelectorAll('button'), r = { el: d, inp, base: '', now: '', t: 0, edit: false };
+    const hold = on => { if (P.ok && P.conn && P.conn.open) try { P.conn.send({ t: 'caphold', i, on }); } catch (_) {} };
+    const done = x => { if (!send({ t: 'capfix', i, o: r.edit ? r.base : r.now, x })) return; r.edit = false; r.now = x; inp.value = x; clearInterval(r.t); inp.blur(); };
+    inp.addEventListener('focus', () => { if (!r.edit) { r.edit = true; r.base = r.now; } hold(true); clearInterval(r.t); r.t = setInterval(() => hold(true), 10000); });
+    inp.addEventListener('blur', () => setTimeout(() => { if (document.activeElement === inp) return; clearInterval(r.t); if (!r.edit) return; if (inp.value === r.base) { r.edit = false; inp.value = r.now; hold(false); } }, 200));   // 書きかけなら残しておく
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); done(inp.value.trim()); } });
+    fix.addEventListener('click', () => done(inp.value.trim())); del.addEventListener('click', () => done(''));
+    capl.prepend(d); caps.set(i, r); return r;
+  };
+  const capShow = m => {                                // 新しい文が上
+    if (!P.capOn) return;
+    P.capCan = m.on ? 1 : 0;
+    const L = m.l || [], ids = new Set(L.map(l => l.i));
+    caps.forEach((r, i) => { if (!ids.has(i)) { clearInterval(r.t); r.el.remove(); caps.delete(i); } });
+    L.forEach(l => { const r = caps.get(l.i) || capRow(l.i); r.now = l.x; if (!r.edit && r.inp.value !== l.x) r.inp.value = l.x; r.el.classList.toggle('show', !!l.show); });
+    capUI();
+  };
   const def = el.querySelector('.def');
   MULS.forEach(k => { const b = document.createElement('button'); b.type = 'button'; b.dataset.k = k; b.textContent = k + '個'; b.addEventListener('click', () => send({ t: 'mul', k })); def.appendChild(b); });
   const mkRow = vid => {
@@ -274,6 +310,7 @@ function makePanel(info) {
     return P.rows.get(vid);
   };
   P.render = m => {
+    P.capCan = m.cap; capUI();
     el.classList.toggle('on', m.state === 'on');
     el.querySelector('.st').textContent = m.state === 'on' ? '配信中' : '準備中';
     const n = (m.list || []).filter(d => d.online).length;
@@ -339,7 +376,8 @@ function makePanel(info) {
     c.on('open', () => c.send({ t: 'hello', admin: P.info.key }));
     c.on('data', m => {
       if (!m || !m.t) return;
-      if (m.t === 'adm') { const was = P.ok; P.ok = true; P.last = Date.now(); P.render(m); if (!was) { layout(); pushTell(P); } }
+      if (m.t === 'adm') { const was = P.ok; P.ok = true; P.last = Date.now(); P.render(m); if (!was) { layout(); pushTell(P); if (P.capOn) { capClear(); send({ t: 'capwatch', on: true }); } } }
+      if (m.t === 'capadm') capShow(m);
       if (m.t === 'gsndbuf') gsPlay(m.buf);
       if (m.t === 'badadmin') { P.ok = false; P.dead = true; P.status('操作できません（合言葉が合いません）'); try { c.close(); } catch (_) {} }
     });
