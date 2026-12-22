@@ -49,7 +49,7 @@ h1{font-size:18px;margin:0}
 .live>summary{list-style:none;display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:14px;font-size:16px;font-weight:800;cursor:pointer}
 .live>summary::-webkit-details-marker{display:none}
 .live .st{font-size:12px;font-weight:700;padding:3px 10px;border-radius:999px;background:#2a2f3d;color:#bbc}
-.live.on .st{background:#14532d;color:#86efac}
+.live.on .st{background:#14532d;color:#86efac}.live.far .st{background:#4a3a10;color:#ffd166}
 .live .meta{color:#bcd;font-size:14px;font-weight:700}
 .live .meta.sp{flex:1}
 .live .body{padding:0 14px 14px}
@@ -212,7 +212,7 @@ feedReset();
 async function feed(col, token) {                        // [文書の番号, 中身] を新しい順に返す
   const F = feeds[col], now = Date.now(), full = now - F.full >= POLL_FULL, time = d => Date.parse(d[F.by]) || 0;
   const q = { from: [{ collectionId: col }], orderBy: [{ field: { fieldPath: F.by }, direction: 'DESCENDING' }], limit: 100 };
-  if (!full) {
+  if (!full && F.docs.size) {                          // 1件も持っていなければ、時刻でしぼらずに聞く
     const newest = Math.max(0, ...[...F.docs.values()].map(time)) || now;
     q.where = { fieldFilter: { field: { fieldPath: F.by }, op: 'GREATER_THAN', value: { timestampValue: new Date(Math.min(newest, now) - POLL_BACK).toISOString() } } };
   }
@@ -222,12 +222,15 @@ async function feed(col, token) {                        // [文書の番号, �
   return [...F.docs].sort((a, b) => time(b[1]) - time(a[1]));
 }
 async function listLives(token) {                       // 新しい順。12時間より古い登録は消す
-  const out = [], seen = new Set();
+  const out = [], seen = new Map();
   for (const [doc, d] of await feed('lives', token)) {
     const at = Date.parse(d.startedAt);
     if (!(at > Date.now() - LIVE_KEEP)) { feeds.lives.docs.delete(doc); fs('DELETE', '/documents/lives/' + doc, token).catch(() => {}); continue; }
-    if (seen.has(d.liveId)) continue;                   // 同じ配信者が何度か始めたら、いちばん新しいものだけ
-    seen.add(d.liveId); out.push({ liveId: d.liveId, key: d.key, name: d.name || '', at });
+    if (seen.has(d.liveId)) {                           // 同じ配信者の登録が何件もあれば、いちばん新しいものだけ（配信中は3時間ごとに載せ直してくる）。古い控えは消す
+      if (seen.get(d.liveId) === d.key) { feeds.lives.docs.delete(doc); fs('DELETE', '/documents/lives/' + doc, token).catch(() => {}); }
+      continue;
+    }
+    seen.set(d.liveId, d.key); out.push({ liveId: d.liveId, key: d.key, name: d.name || '', at });
   }
   return out;
 }
@@ -367,33 +370,44 @@ function makePanel(info) {
     el.querySelector('.meta.sp').textContent = new Date(P.info.at).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' }) + ' に登録';
   };
   P.label();
-  P.status = (t, on) => { el.classList.toggle('on', !!on); el.querySelector('.st').textContent = t; };
+  P.status = (t, on) => { el.classList.toggle('on', !!on); el.classList.remove('far'); el.querySelector('.st').textContent = t; };
   P.connect = () => {
     if (!peer || peer.destroyed || peer.disconnected) return;
     if (P.conn) { const o = P.conn; P.conn = null; try { o.close(); } catch (_) {} }
-    P.ok = false;
+    P.ok = false; P.tryAt = Date.now();
     const c = peer.connect(P.info.liveId, { reliable: true }); P.conn = c;
     c.on('open', () => c.send({ t: 'hello', admin: P.info.key }));
     c.on('data', m => {
       if (!m || !m.t) return;
-      if (m.t === 'adm') { const was = P.ok; P.ok = true; P.last = Date.now(); P.render(m); if (!was) { layout(); pushTell(P); if (P.capOn) { capClear(); send({ t: 'capwatch', on: true }); } } }
+      if (m.t === 'adm') { const was = P.ok; P.ok = true; P.last = Date.now(); P.render(m); P.dead = false; if (!was) { layout(); pushTell(P); if (P.capOn) { capClear(); send({ t: 'capwatch', on: true }); } } }
       if (m.t === 'capadm') capShow(m);
       if (m.t === 'gsndbuf') gsPlay(m.buf);
-      if (m.t === 'badadmin') { P.ok = false; P.dead = true; P.status('操作できません（合言葉が合いません）'); try { c.close(); } catch (_) {} }
+      if (m.t === 'badadmin') { P.ok = false; P.dead = true; try { c.close(); } catch (_) {} layout(); }
     });
-    c.on('close', () => { if (P.conn !== c) return; P.ok = false; if (!P.dead) P.status('配信していません'); });
+    c.on('close', () => { if (P.conn !== c) return; P.ok = false; if (!P.dead) { P.live = false; P.status('つなぎ中'); } });
   };
+  /* 配信中か：直接つながらなくても、配信者のスマホから待ち合わせサーバーごしに返事が来ていれば配信中（回線の相性などで、つながらないだけ） */
+  P.check = () => {
+    if (P.ok) { P.live = true; P.gone = false; return; }
+    const pc = P.conn && P.conn.peerConnection;
+    if (pc && pc.remoteDescription) { P.live = true; P.gone = false; }
+    else if (P.live && !P.dead && Date.now() - P.tryAt > 10000) P.live = false;   // つなぎ直しても返事がない
+    if (P.live) { P.status(P.dead ? '配信中（操作できません：合言葉が合いません）' : '配信中（つながりません）'); el.classList.add('far'); }
+  };
+  /* つなぎ直す時期か。始めたばかりなら待つ（遅い回線で、つながる前に切ってしまわないように） */
+  P.due = () => !P.ok && Date.now() - (P.tryAt || 0) > (P.dead ? 60000 : P.gone ? 10000 : 20000);
   return P;
 }
 function layout() {
-  const box = $('#lives'), list = [...panels.values()].sort((a, b) => (b.ok - a.ok) || (b.info.at - a.info.at));
-  const key = list.map(P => P.info.liveId + (P.ok ? '+' : '-')).join(',');
-  if (key !== layout.key) { layout.key = key; list.forEach(P => (P.ok ? box : $('#olds')).appendChild(P.el)); }   // 並びが変わったときだけ動かす（入力中の欄から外れないように）。終わった配信は折りたたみの中へ
-  const on = list.filter(P => P.ok).length, off = list.length - on;
+  panels.forEach(P => P.check());
+  const box = $('#lives'), list = [...panels.values()].sort((a, b) => (b.ok - a.ok) || (!!b.live - !!a.live) || (b.info.at - a.info.at));
+  const key = list.map(P => P.info.liveId + (P.live ? '+' : '-')).join(',');
+  if (key !== layout.key) { layout.key = key; list.forEach(P => (P.live ? box : $('#olds')).appendChild(P.el)); }   // 並びが変わったときだけ動かす（入力中の欄から外れないように）。終わった配信は折りたたみの中へ
+  const on = list.filter(P => P.live).length, far = list.filter(P => P.live && !P.ok).length, off = list.length - on;
   $('#noLives').classList.toggle('hidden', !!on);
   $('#oldBox').classList.toggle('hidden', !off);
-  $('#oldSum').textContent = `終わった・つながらない配信 ${off}件（タップで開く）`;
-  $('#mainSub').textContent = list.length ? `配信中 ${on}件` + (list.length > on ? ` ／ 終わった・つながらない ${list.length - on}件` : '') : '';
+  $('#oldSum').textContent = `終わった・応答のない配信 ${off}件（タップで開く）`;
+  $('#mainSub').textContent = list.length ? `配信中 ${on}件` + (far ? `（うち つながらない ${far}件）` : '') + (off ? ` ／ 終わった・応答のない ${off}件` : '') : '';
 }
 function ensurePeer() {
   if (peer && !peer.destroyed) return;
@@ -403,7 +417,7 @@ function ensurePeer() {
   p.on('error', e => {
     if (e.type === 'peer-unavailable') {
       const id = ((e.message || '').match(/peer (\S+)/) || [])[1], P = panels.get(id);
-      if (P) { P.ok = false; if (!P.dead) P.status('配信していません'); layout(); }
+      if (P && !P.ok) { P.live = P.dead = false; P.gone = true; const o = P.conn; P.conn = null; try { o && o.close(); } catch (_) {} P.status('配信していません'); layout(); }
     }
   });
 }
@@ -657,24 +671,24 @@ async function refresh() {
       else if (P.info.key !== i.key) { P.info = i; P.dead = false; P.label(); if (peer && peer.open) P.connect(); }
     });
     panels.forEach((P, id) => { if (!ids.has(id)) { try { P.conn && P.conn.close(); } catch (_) {} P.el.remove(); panels.delete(id); } });
-    panels.forEach(P => { if (!P.ok && !P.dead && peer && peer.open && !(P.conn && P.conn.open)) P.connect(); });   // つながっていない配信は、始まったか確かめる
+    panels.forEach(P => { if (peer && peer.open && P.due()) P.connect(); });   // つながっていない配信は、始まったか確かめる
     layout();
   } catch (e) { over = e.status === 429; toast(over ? QUOTA : '一覧を読み込めませんでした（' + (e.status || e.message) + '）', over ? 8000 : 3500); }
   clearTimeout(listTimer); listTimer = setTimeout(refresh, over ? POLL_FULL : document.hidden ? POLL_HIDDEN : POLL_MS);
 }
 $('#oldClear').addEventListener('click', async () => {
-  if (!user || !confirm('終わった配信の記録を一覧から片付けます。配信中のものは消えません。')) return;
+  if (!user || !confirm('終わった配信の記録を一覧から片付けます。配信中のものと、まだ確かめられていないものは消えません。')) return;
   try {
     const token = await user.getIdToken();
     const rows = await fs('POST', '/documents:runQuery', token, { structuredQuery: { from: [{ collectionId: 'lives' }], limit: 300 } });
-    const keep = new Set([...panels.values()].filter(P => P.ok).map(P => P.info.liveId));
+    const gone = new Set([...panels.values()].filter(P => P.gone && !P.live).map(P => P.info.liveId));   // 待ち合わせサーバーに「いない」と確かめられたものだけ
     for (const r of rows || []) {
       if (!r.document) continue;
       const d = fsDec({ mapValue: { fields: r.document.fields || {} } });
-      if (!keep.has(d.liveId)) await fs('DELETE', '/documents/lives/' + r.document.name.split('/').pop(), token).catch(() => {});
+      if (gone.has(d.liveId) || !(Date.parse(d.startedAt) > Date.now() - LIVE_KEEP)) await fs('DELETE', '/documents/lives/' + r.document.name.split('/').pop(), token).catch(() => {});
     }
     feeds.lives.full = 0;
-    panels.forEach((P, id) => { if (!P.ok) { try { P.conn && P.conn.close(); } catch (_) {} P.el.remove(); panels.delete(id); } });
+    panels.forEach((P, id) => { if (gone.has(id) && !P.live) { try { P.conn && P.conn.close(); } catch (_) {} P.el.remove(); panels.delete(id); } });
     layout();
   } catch (e) { toast('片付けられませんでした', 3000); }
 });

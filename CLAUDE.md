@@ -15,7 +15,7 @@ iPhoneのSafariでこのページを開き、LINEの「画面シェア」で流�
 - main への反映（公開）はユーザーの許可を待たなくてよい（2026-12-21 にユーザーが許可）。最後の全体テストが通ったら作業ブランチと main に push し、反映したことをあとで伝える
 - テスト（`dev/tests`）は、変更した部分に関係するものだけを1回実行する。全体のテストは、最後（push の前）に1回だけ
   - 起動：リポジトリ直下で `python3 -m http.server 8765`
-  - 実行：`python3 dev/tests/test_page.py` / `test_eta.py` / `test_tap.py` / `test_guides.py` / `test_zoom.py` / `test_text.py` / `test_live.py` / `test_chat.py` / `test_audio.py` / `test_viewer_msg.py` / `test_dup.py` / `test_reconnect.py` / `test_remember.py` / `test_notes.py` / `test_gift.py` / `test_pip.py` / `test_orient.py` / `test_watchers.py` / `test_keyboard.py` / `test_likes.py` / `test_post.py` / `test_admin.py` / `test_calendar.py` / `test_syslog.py` / `test_support.py` / `test_ice.py` / `test_room.py` / `test_roompass.py` / `test_caption.py` / `test_giftsound.py` / `test_giftsound_admin.py` / `test_caption_admin.py`（Playwright と Chrome の仮カメラを使う）
+  - 実行：`python3 dev/tests/test_page.py` / `test_eta.py` / `test_tap.py` / `test_guides.py` / `test_zoom.py` / `test_text.py` / `test_live.py` / `test_chat.py` / `test_audio.py` / `test_viewer_msg.py` / `test_dup.py` / `test_reconnect.py` / `test_remember.py` / `test_notes.py` / `test_gift.py` / `test_pip.py` / `test_orient.py` / `test_watchers.py` / `test_keyboard.py` / `test_likes.py` / `test_post.py` / `test_admin.py` / `test_calendar.py` / `test_syslog.py` / `test_support.py` / `test_ice.py` / `test_room.py` / `test_roompass.py` / `test_caption.py` / `test_giftsound.py` / `test_giftsound_admin.py` / `test_caption_admin.py` / `test_lives.py`（Playwright と Chrome の仮カメラを使う）
 - 頼まれていないベンチマーク、新旧の比較、通ったテストの再実行はしない。ただし、不具合の修正では、直す前に失敗して直した後に通ることを確かめてよい。テストが通ったあとにコードを変えたら、関係するテストはもう一度実行する
 - 再現しにくいバグや、データ移行のような危険な変更は、必要なだけ確認してよい（上の2つより優先）
 - 頼まれたことだけをやる。ほかに直した方がいい点を見つけたら、手を付けずに最後に列挙する
@@ -184,6 +184,12 @@ iPhoneのSafariでこのページを開き、LINEの「画面シェア」で流�
   - 重なるのは4つまで（前から）なので、長い音を続けて贈られると、5つ目からは鳴らない
   - 読み込み直していない古いページでは、4秒を超える音は鳴らず、最初の音（きらきら）などになる
   - `test_giftsound.py` / `test_giftsound_admin.py` で確認。実機は未確認
+- 2026-12-22：配信中なのに管理サイトの一覧に出ないことがある不具合を修正（ユーザーの報告。4つの原因を再現。実際に起きたのがどれかは不明）
+  - 管理サイトから直接つながらない配信（回線の相性など）が「終わった」扱いだった → 配信者のスマホから待ち合わせサーバーごしに返事が来ていれば、「配信中（つながりません）」として上に出す（`P.live`）。つながらない間は、コインなどの操作はできない
+  - 「一覧から片付ける」で、つながらないだけの配信の登録も消えていた → 待ち合わせサーバーに「いない」と確かめられたもの（`P.gone`）と、12時間より古い登録だけを消す
+  - 配信の登録に一度失敗すると、そのままだった → 15秒後から、間を空けながらやり直す。配信中は3時間ごとと、つなぎ直したとき（前の登録から5分以上）にも載せ直すので、12時間を超える配信や、登録が消えた配信も一覧に戻る。同じ配信の古い登録は管理サイトが消す
+  - 配信者のスマホの時計がずれていると、すぐに出なかった → 登録の時刻はサーバーの時計で入れる（Firestore の `:commit` と `REQUEST_TIME`。ルールの変更は不要）
+  - `test_lives.py` で確認。実機・本番の Firestore は未確認
 ## まだ確認できていないこと（実機テストが必要）
 - iPhoneのSafariでカメラを使いながら、LINEの画面シェアをする組み合わせ。LINEが裏に回ったときにSafariがカメラを使えるか、通話の音声に影響しないか
 - 実機でのタップ修正の効き具合

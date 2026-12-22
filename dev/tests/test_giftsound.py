@@ -88,10 +88,10 @@ async def main():
             at = lambda a, b: max([y for t, y in L if a <= t < b] or [-1])
             v = [round(at(a, b), 2) for a, b in ((-1.5, -1.2), (-.65, -.53), (-.27, -.23), (-.1, -.06), (.03, .5))]
             check(f"{who}: full volume, then the last 0.5s fades to nothing", v[0] > .6 and abs(v[1] - v[0]) < .06 and .35 * v[0] < v[2] < .65 * v[0] and 0 <= v[3] < .3 * v[0] and 0 <= v[4] < .02, v)
-        await h.set_input_files("#gsndIn", long); await wait_for(h, "document.getElementById('gsndName').textContent.includes('長い')", 8000); await h.wait_for_timeout(300)
-        told = "最初の10秒だけ" in await h.text_content("#toast"); await h.wait_for_timeout(500); await clear(); await give(); r = await played()
+        await h.set_input_files("#gsndIn", long); await wait_for(h, "document.getElementById('gsndName').textContent.includes('長い')", 8000)
+        told = await wait_for(h, "document.getElementById('toast').textContent.includes('最初の10秒だけ')", 4000); await h.wait_for_timeout(500); await clear(); await give(); r = await played()
         whole = lambda x, sec: len(x) == 1 and x[0]["k"] == "buf" and abs(x[0]["sec"] - sec) < .05 and abs(x[0]["f"] - 440) < 8 and .8 < x[0]["peak"] < .95
-        check("12s video: uses the first 10s and says so", told and all(whole(x, 10) for x in r.values()), r["host"])
+        check("12s video: uses the first 10s and says so", told and all(whole(x, 10) for x in r.values()), (told, r))
         await h.wait_for_timeout(9500); await h.set_input_files("#gsndIn", P("6s.wav")); await wait_for(h, "document.getElementById('gsndName').textContent.includes('6s.wav')", 8000); await h.wait_for_timeout(300)
         told = "だけを使います" in await h.text_content("#toast"); await h.wait_for_timeout(500); await clear(); await give(); r = await played()
         check("6s sound: plays whole, not cut", not told and all(whole(x, 6) for x in r.values()), r["other viewer"])

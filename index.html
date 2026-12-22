@@ -2005,7 +2005,7 @@ function liveStop() {
   liveBroadcast({ t: 'bye' });
   const peer = live.peer; live.peer = null;
   live.viewers.forEach(v => { try { v.call && v.call.close(); } catch (_) {} try { v.conn.close(); } catch (_) {} });
-  live.viewers.clear(); live.posters.clear(); live.admins.forEach(a => { try { a.conn.close(); } catch (_) {} }); live.admins.clear(); live.regSid = '';
+  live.viewers.clear(); live.posters.clear(); live.admins.forEach(a => { try { a.conn.close(); } catch (_) {} }); live.admins.clear(); live.regAt = live.regTry = 0; clearTimeout(regTimer);
   if (live.mic) { live.mic.stop(); live.mic = null; audioAs('playback', 'auto'); }
   if (peer) setTimeout(() => peer.destroy(), 300);
   liveUI('off');
@@ -3093,13 +3093,27 @@ function admKey(renew) {
 }
 /* 管理サイト（admin.html）に、いま配信していることを知らせる。Firestore の lives に1件登録する（管理者だけが読める）。
    管理サイトはこの中の合言葉を使って、この端末につないで管理する。配信者の画面からは管理サイトへ行けない。登録できなくても配信には影響しない */
+const REG_MIN = 300000, REG_EVERY = 3 * 3600e3;         // つなぎ直したときは5分以上たっていれば、続いている間は3時間ごとに載せ直す（管理サイトは12時間より古い登録を見ない。途中で消えても戻る）
+let regTimer = 0, regBusy = false;
 async function liveRegister() {
-  if (live.regSid || WATCH || POST) return;
+  if (regBusy || WATCH || POST || FS_OFF || live.state !== 'on' || Date.now() - (live.regAt || 0) < REG_MIN) return;
+  clearTimeout(regTimer); regBusy = true;
+  const id = liveId(); let wait = REG_EVERY;
+  try { await fsRegister(id); if (id === liveId()) { live.regAt = Date.now(); live.regTry = 0; } }
+  catch (_) { live.regTry = (live.regTry || 0) + 1; wait = Math.min(300000, 7500 * 2 ** live.regTry); }   // だめなら15秒後から、間を空けながら（5分まで）やり直す
+  regBusy = false;
+  if (live.state === 'off') return;
+  if (id !== liveId()) wait = 1000;                    // 待っている間にリンクが新しくなった
+  clearTimeout(regTimer); regTimer = setTimeout(liveRegister, wait);
+}
+/* 時刻はサーバーの時計で入れる（スマホの時計がずれていると、管理サイトの「新しいもの」から漏れるため） */
+async function fsRegister(id) {
   const a = new Uint8Array(16); crypto.getRandomValues(a);
-  const sid = 'lv-' + [...a].map(x => (x % 36).toString(36)).join('');
-  live.regSid = sid;
-  try { await fsSet('lives/' + sid, { liveId: liveId(), key: admKey(), name: clip(S.live.hname, 20), startedAt: new Date() }); }
-  catch (_) { live.regSid = ''; }                     // 次に待ち合わせサーバーにつながったときにやり直す
+  const name = `${FS_BASE.slice(FS_BASE.indexOf('projects/'))}/lives/lv-` + [...a].map(x => (x % 36).toString(36)).join('');
+  const r = await fetch(FS_BASE + ':commit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ writes: [{
+    update: { name, fields: fsEnc({ liveId: id, key: admKey(), name: clip(S.live.hname, 20) }).mapValue.fields },
+    updateTransforms: [{ fieldPath: 'startedAt', setToServerValue: 'REQUEST_TIME' }], currentDocument: { exists: false } }] }) });
+  if (!r.ok) throw new Error('Firestore ' + r.status);
 }
 const admKeyOk = k => typeof k === 'string' && k.length >= 20 && k === admKey();
 const mulStore = () => { const m = readJSON(MULKEY) || {}; return { def: Math.min(100, Math.max(1, Math.floor(+m.def) || 1)), by: m.by && typeof m.by === 'object' ? m.by : {} }; };
