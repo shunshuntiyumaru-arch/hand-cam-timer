@@ -141,6 +141,21 @@ body.viewer #camMsg{position:fixed}                 /* 待っている間の案�
 #chat>.chatmsg{flex:none}
 body.viewer #chat{bottom:calc(70px + env(safe-area-inset-bottom));pointer-events:auto;touch-action:pan-y}
 body.chathide #chat{display:none}
+/* ===== 字幕（配信者の声を文字にしたもの） ===== */
+#cap{position:fixed;left:calc(10px + env(safe-area-inset-left));right:calc(76px + env(safe-area-inset-right));bottom:calc(16px + env(safe-area-inset-bottom));z-index:31;
+  display:none;pointer-events:none;font-size:17px;font-weight:700;line-height:1.4;color:#fff}
+#cap span{background:rgba(0,0,0,.72);padding:2px 8px;border-radius:6px;-webkit-box-decoration-break:clone;box-decoration-break:clone;overflow-wrap:anywhere}
+body.capon #cap.on{display:block}
+body.viewer #cap{right:calc(10px + env(safe-area-inset-right));bottom:calc(64px + env(safe-area-inset-bottom))}
+body.capon.viewer:not(.capoff) #chat{bottom:calc(124px + env(safe-area-inset-bottom))}
+body.capon.viewer:not(.capoff) #notesOpen{bottom:calc(124px + env(safe-area-inset-bottom))}
+body.capon:not(.viewer):not(.edit) #chat{bottom:calc(100px + env(safe-area-inset-bottom))}
+body.hostchat:not(.viewer) #cap{bottom:calc(66px + env(safe-area-inset-bottom))}
+body.hostchat.capon:not(.viewer):not(.edit) #chat{bottom:calc(148px + env(safe-area-inset-bottom))}
+body.capoff #cap,body.edit #cap,body.tile #cap{display:none!important}
+#capBtn{position:fixed;left:calc(10px + env(safe-area-inset-left));top:calc(82px + env(safe-area-inset-top));z-index:42;display:none;
+  padding:7px 12px;border-radius:999px;border:1px solid rgba(255,255,255,.22);background:rgba(0,0,0,.55);color:#fff;font:inherit;font-size:12px;font-weight:700;white-space:nowrap}
+body.viewer.chaton.capon #capBtn{display:block}
 #chatHide{position:fixed;left:calc(10px + env(safe-area-inset-left));top:calc(10px + env(safe-area-inset-top));z-index:42;display:none;
   align-items:center;gap:6px;padding:7px 12px;border-radius:999px;border:1px solid rgba(255,255,255,.22);background:rgba(0,0,0,.55);color:#fff;
   font:inherit;font-size:12px;font-weight:700;white-space:nowrap;width:max-content}
@@ -504,6 +519,7 @@ p[data-guide],li[data-guide]{position:relative;padding-right:30px}
   <div id="hostWatch" class="hidden"></div>
   <div id="liveBadge"><span class="dot"></span>LIVE <span id="liveBadgeN">0</span><span class="lk">❤️ <span id="liveLikeN">0</span></span></div>
   <div id="chat" aria-live="polite"></div>
+  <div id="cap"><span></span></div>
   <div id="scBig" class="hidden"><div class="h"><span class="n"></span><span class="a"></span></div><div class="b"></div></div>
   <div id="camMsg" class="hidden">
     <div id="camMsgText">カメラを準備しています…</div>
@@ -541,6 +557,7 @@ p[data-guide],li[data-guide]{position:relative;padding-right:30px}
 <button type="button" id="watchers" aria-label="見ている人"><span>👀</span><span id="watchN">0</span>人</button>
 <div id="watchList" class="hidden"></div>
 <button type="button" id="chatHide"><span class="t">コメントを非表示</span><span class="cnt" id="chatHideN"></span></button>
+<button type="button" id="capBtn">字幕を消す</button>
 <button type="button" id="pipBtn" class="hidden" aria-label="小さい画面で見る"><svg width="18" height="14" viewBox="0 0 18 14" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="1" y="1" width="16" height="12" rx="2"/><rect x="9" y="7" width="6" height="4" rx="1" fill="currentColor" stroke="none"/></svg><span>小さい画面</span></button>
 <div id="giftBar"></div>
 <div id="giftFx"></div>
@@ -704,6 +721,9 @@ p[data-guide],li[data-guide]{position:relative;padding-right:30px}
       <label class="chk"><input type="checkbox" id="chkNFlash">コメントが来たら大きく知らせる</label>
       <label class="chk"><input type="checkbox" id="chkNSound">音でも知らせる<span class="gi" data-guide="nsound-mic">（声を届けているときは、配信にも少し入ります）</span></label>
       <label class="chk"><input type="checkbox" id="chkMic">声も届ける<span class="gi" data-guide="mic-use">（マイクを使う）</span></label>
+      <label class="chk"><input type="checkbox" id="chkCap">声を文字にして字幕を出す（試作）</label>
+      <p class="note" data-guide="cap-note">「声も届ける」がオンのときだけ動きます。声を文字にするために、マイクの音がブラウザの会社（iPhone なら Apple）に送られることがあります。視聴者は自分の画面で字幕を消せます。</p>
+      <p class="note hidden" id="capState" role="status"></p>
       <label class="field">視聴用のリンク<input type="text" id="liveUrl" readonly aria-label="視聴用のリンク"></label>
       <div class="row"><button type="button" id="liveShare">リンクを送る</button><button type="button" id="liveCopy">コピー</button></div>
       <p id="liveNotice" class="hidden" role="alert"></p>
@@ -852,7 +872,7 @@ const DEFAULTS = {
              eta: true, etaFmt: 'eta', paceMode: 'auto', paceMin: 5 },
   cam: { facing: 'environment', deviceId: '', fit: 'cover', zoom: 1, flipX: false, flipY: false },
   ui: { hideGear: false, seenHint: false, hiddenGuides: [] },
-  live: { mic: true, pass: '', hname: '', nflash: true, nsound: true },
+  live: { mic: true, pass: '', hname: '', nflash: true, nsound: true, cap: false },
   images: [],
   texts: []
 };
@@ -1661,6 +1681,7 @@ $('#unwipeBtn').addEventListener('click', () => { S.ui.hiddenGuides = []; save()
    配信する側：カメラ映像（と声）を視聴者ごとに直接送り、タイマー・問題数・文字・画像の状態はデータで送る。
    視聴する側：同じページを #watch=ID で開き、受け取った状態でタイマーなどを描き直す（文字がにじまない）。
    待ち合わせ（最初に互いを見つける）だけ PeerJS の公開サーバーを使う。映像と声は暗号化されて直接届く。 */
+const cap = { on: false, rec: null, err: false, fails: 0, timer: 0, next: '', sent: '', again: 0, guard: 0, msg: '' };   // 字幕の状態
 const LIVE_MAX = /[?&]room=1\b/.test(location.search) || localStorage.getItem('hct-beta-room') === '1' ? 8 : 5;   // 視聴は3人程度を想定。みんなで勉強（β）を使うときだけ、仲間の3人も入るので8人で打ち切る
 const LKEY = 'hct-live-v1';
 const SIG = (() => {                                   // テスト用：?sig=127.0.0.1:9000 で待ち合わせサーバーを差し替え
@@ -1771,6 +1792,7 @@ function liveUI(state, text) {
   $('#chkMicMute').checked = !!(live.mic && !live.mic.enabled);
   $('#micMuteRow').classList.toggle('hidden', !live.mic);
   micState();
+  $('#chkCap').checked = !!S.live.cap;
   $('#chkMic').checked = S.live.mic; $('#chkMic').disabled = state !== 'off';
   $('#chkNFlash').checked = S.live.nflash !== false; $('#chkNSound').checked = S.live.nsound !== false;
   if (document.activeElement !== $('#inLivePass')) $('#inLivePass').value = S.live.pass;
@@ -1810,6 +1832,7 @@ function micState() {
   else if (on && t.muted) msg = 'マイクの音が入ってきていません。ほかのアプリ（通話・画面収録など）がマイクを使っているかもしれません。';
   $('#micWarnText').textContent = msg;
   $('#micWarn').classList.toggle('hidden', !msg);
+  capSync();
 }
 /* マイクを取り直したら、各視聴者へ送っている声も差し替える */
 async function micRetry() {
@@ -1926,6 +1949,7 @@ function liveAccept(conn) {
     if (chatLog.length) conn.send({ t: 'chatlog', list: chatLog });
     conn.send({ t: 'likes', n: live.likes, add: 0, mul: mulOf(v.vid) });
     conn.send({ t: 'giftcost', map: giftCostMap() });
+    conn.send({ t: 'cap', on: cap.on });
     conn.send(liveSnapshot());
     liveSendImages(conn).then(() => liveSendNotes(conn, msg.have));
     v.call = live.peer.call(conn.peer, liveOutStream());
@@ -1980,7 +2004,7 @@ $('#chkNFlash').addEventListener('change', e => { S.live.nflash = e.target.check
 $('#chkNSound').addEventListener('change', e => { S.live.nsound = e.target.checked; save(); if (e.target.checked) { alertCtx(); alertChime(); } });
 $('#inLivePass').addEventListener('input', e => { S.live.pass = e.target.value; save(); });
 $('#inHostName').addEventListener('input', e => { S.live.hname = clip(e.target.value, 20); save(); });
-$('#chkMicMute').addEventListener('change', e => { if (live.mic) live.mic.enabled = !e.target.checked; });
+$('#chkMicMute').addEventListener('change', e => { if (live.mic) live.mic.enabled = !e.target.checked; capSync(); });
 $('#liveCopy').addEventListener('click', async () => {
   try { await navigator.clipboard.writeText(watchUrl()); toast('視聴用のリンクをコピーしました'); }
   catch (_) { const i = $('#liveUrl'); i.focus(); i.select(); toast('リンクを選択しました。長押しでコピーしてください'); }
@@ -2111,6 +2135,7 @@ function viewerAsk(text) {                             // パスワードの入�
 const VW = { peer: null, conn: null, retry: 0, ping: 0, lastTexts: '', pass: '', blocked: false, ok: false, slow: 0 };
 window.addEventListener('pagehide', () => { if (VW.conn) try { VW.conn.close(); } catch (_) {} });
 function viewerWait(text) {
+  capApply({ on: false });
   viewerChatUI(false);
   if (VW.blocked) return;
   camMsg(text, false);
@@ -2198,6 +2223,7 @@ function viewerData(msg) {
   if (msg.t === 'coins') { viewerCoins(msg); return; }
   if (msg.t === 'viewers') { viewerWatchers(msg); return; }
   if (msg.t === 'gift') { giftShow(msg); return; }
+  if (msg.t === 'cap') { capApply(msg); return; }
   if (msg.t === 'likes') { viewerLikes(msg); return; }
   if (msg.t === 'bye') { viewerWait('配信が止まりました。再開すると自動でつながります'); return; }
   if (msg.t === 'img') {
@@ -3705,6 +3731,93 @@ $('#roomSave').addEventListener('click', () => {
   toast($('#roomOn').checked ? '反映しました（設定を閉じると下に並びます）' : '使わない設定にしました', 2500);
 });
 setInterval(() => { if (!WATCH && !POST) roomSync(); }, 15000);
+
+/* ---------- 字幕：配信者の声を、ブラウザの音声認識（Web Speech API）で文字にして視聴者へ送る ----------
+   文字にするのは配信者の端末だけ。視聴者には文字だけが届き、自分の画面で消せる。
+   iPhone では、声の配信と音声認識がマイクを取り合うことがあるので、配信の声が止まったら字幕のほうをやめて声を戻す。
+   マイクをミュートしている間は認識も止める（ミュート中の声を文字にして流さないため） */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+const CAP_MAX = 40, CAPOFF_KEY = 'hct-capoff-v1';
+let capHide = 0;
+function capApply(m) {                                 // 表示（配信者・視聴者の両方）
+  document.body.classList.toggle('capon', !!m.on);
+  const el = $('#cap'), x = m.on ? String(m.x || '').slice(-CAP_MAX) : '';
+  clearTimeout(capHide);
+  el.firstElementChild.textContent = x; el.classList.toggle('on', !!x);
+  if (x) capHide = setTimeout(() => el.classList.remove('on'), 6000);
+}
+function capOffSet(off) {
+  document.body.classList.toggle('capoff', off);
+  $('#capBtn').textContent = off ? '字幕を出す' : '字幕を消す';
+  if (off) localStorage.setItem(CAPOFF_KEY, '1'); else localStorage.removeItem(CAPOFF_KEY);
+}
+$('#capBtn').addEventListener('click', () => capOffSet(!document.body.classList.contains('capoff')));
+function capSay(t) { cap.msg = t; $('#capState').textContent = t; $('#capState').classList.toggle('hidden', !t); }
+function capSend(x) {                                  // 途中の文字は0.3秒に1回までにまとめる
+  cap.next = x; if (cap.timer) return;
+  const go = () => { cap.timer = 0; if (!cap.on || cap.next === cap.sent) return; cap.sent = cap.next; const m = { t: 'cap', on: true, x: cap.next }; capApply(m); liveBroadcast(m); cap.timer = setTimeout(go, 300); };
+  go();
+}
+function capStop() {
+  const rec = cap.rec; cap.rec = null; clearTimeout(cap.again); clearTimeout(cap.guard); cap.guard = 0; clearTimeout(cap.timer); cap.timer = 0; cap.next = cap.sent = '';
+  if (rec) try { rec.abort(); } catch (_) {}
+}
+function capFail(t) { cap.err = true; capStop(); capSay(t); capSync(); }
+function capSync() {                                   // いまの設定とマイクの状態に合わせて、始める・止める
+  if (WATCH || POST) return;
+  const t = live.mic, use = S.live.cap && live.state !== 'off' && !cap.err;
+  const on = !!(use && SR && t);
+  if (on !== cap.on) { cap.on = on; const m = { t: 'cap', on }; capApply(m); liveBroadcast(m); }
+  if (!S.live.cap) { cap.err = false; capStop(); capSay(''); return; }
+  if (!SR) { capSay('このブラウザは声を文字にする機能に対応していません。'); return; }
+  if (cap.err) return;
+  if (live.state === 'off') { capStop(); capSay(''); return; }
+  if (!t) { capStop(); capSay('「声も届ける」がオフか、マイクを使えていないので、字幕は出ません。'); return; }
+  if (!t.enabled || document.visibilityState !== 'visible') { capStop(); capSay(t.enabled ? '' : 'マイクをミュートしているので、字幕も止めています。'); return; }
+  const bad = t.muted || t.readyState === 'ended';
+  if (bad && cap.rec && !cap.guard) cap.guard = setTimeout(() => {
+    cap.guard = 0;
+    if (!cap.rec || !live.mic || !(live.mic.muted || live.mic.readyState === 'ended')) return;
+    capFail('字幕を使うと配信の声が止まったので、字幕をやめて声を戻しました。もう一度試すときは、チェックを入れ直してください。');
+    setTimeout(() => { if (live.peer && live.mic && (live.mic.muted || live.mic.readyState === 'ended')) micRetry(); }, 800);
+  }, 2000);
+  if (!bad) { clearTimeout(cap.guard); cap.guard = 0; if (!cap.rec) capStart(); }
+}
+function capStart() {
+  clearTimeout(cap.again);
+  const rec = new SR(); cap.rec = rec;
+  rec.lang = 'ja-JP'; rec.continuous = true; rec.interimResults = true;
+  let last = '';
+  rec.onstart = () => { if (cap.rec === rec) capSay('字幕を出しています。'); };
+  rec.onresult = e => {
+    if (cap.rec !== rec) return;
+    cap.fails = 0;
+    let mid = '';
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      const x = e.results[i][0].transcript.trim(); if (!x) continue;
+      if (e.results[i].isFinal) last = x; else mid += x;
+    }
+    const x = mid ? (last ? last + ' ' + mid : mid) : last;
+    if (x) capSend(x.slice(-CAP_MAX));
+  };
+  rec.onerror = e => {
+    if (cap.rec !== rec) return;
+    if (e.error === 'not-allowed' || e.error === 'service-not-allowed') capFail('声を文字にする機能が許可されていません。iPhone は「設定 → 一般 → キーボード → 音声入力」をオンにして、ページを読み込み直してください。');
+    else if (e.error === 'language-not-supported') capFail('このブラウザは日本語の字幕に対応していません。');
+    else if (e.error !== 'no-speech' && e.error !== 'aborted') { cap.fails++; if (cap.fails >= 5) capFail('声を文字にできませんでした（' + e.error + '）。もう一度試すときは、チェックを入れ直してください。'); }
+  };
+  rec.onend = () => {                                  // しばらく黙っていたり長く続いたりすると勝手に終わるので、始め直す
+    if (cap.rec !== rec) return;
+    cap.rec = null; clearTimeout(cap.again);
+    cap.again = setTimeout(capSync, 400 + cap.fails * 1500);
+  };
+  try { rec.start(); } catch (e) { capFail('字幕を始められませんでした（' + (e && e.name || e) + '）。'); }
+}
+if (!WATCH && !POST) {
+  $('#chkCap').checked = !!S.live.cap;
+  $('#chkCap').addEventListener('change', e => { S.live.cap = e.target.checked; save(); cap.err = false; cap.fails = 0; capSync(); });
+  document.addEventListener('visibilitychange', capSync);
+} else capOffSet(localStorage.getItem(CAPOFF_KEY) === '1');
 
 /* ---------- 起動 ---------- */
 applyStyle(); applyVideo(); render();

@@ -15,7 +15,7 @@ iPhoneのSafariでこのページを開き、LINEの「画面シェア」で流�
 - main への反映（公開）はユーザーの許可を待たなくてよい（2026-12-21 にユーザーが許可）。テストが全部通ったら作業ブランチと main に push し、反映したことをあとで伝える
 - 変更したら `dev/tests` のテストを実行してから push する
   - 起動：リポジトリ直下で `python3 -m http.server 8765`
-  - 実行：`python3 dev/tests/test_page.py` / `test_eta.py` / `test_tap.py` / `test_guides.py` / `test_zoom.py` / `test_text.py` / `test_live.py` / `test_chat.py` / `test_audio.py` / `test_viewer_msg.py` / `test_dup.py` / `test_reconnect.py` / `test_remember.py` / `test_notes.py` / `test_gift.py` / `test_pip.py` / `test_orient.py` / `test_watchers.py` / `test_keyboard.py` / `test_likes.py` / `test_post.py` / `test_admin.py` / `test_calendar.py` / `test_syslog.py` / `test_support.py` / `test_ice.py` / `test_room.py` / `test_roompass.py`（Playwright と Chrome の仮カメラを使う）
+  - 実行：`python3 dev/tests/test_page.py` / `test_eta.py` / `test_tap.py` / `test_guides.py` / `test_zoom.py` / `test_text.py` / `test_live.py` / `test_chat.py` / `test_audio.py` / `test_viewer_msg.py` / `test_dup.py` / `test_reconnect.py` / `test_remember.py` / `test_notes.py` / `test_gift.py` / `test_pip.py` / `test_orient.py` / `test_watchers.py` / `test_keyboard.py` / `test_likes.py` / `test_post.py` / `test_admin.py` / `test_calendar.py` / `test_syslog.py` / `test_support.py` / `test_ice.py` / `test_room.py` / `test_roompass.py` / `test_caption.py`（Playwright と Chrome の仮カメラを使う）
 
 ## 実装済みの機能
 - カメラ：外カメラ／内カメラ・レンズの切り替え、反転、ズーム、表示の合わせ方。LINEから戻ったときにカメラが止まっていたら自動で再起動
@@ -139,6 +139,10 @@ iPhoneのSafariでこのページを開き、LINEの「画面シェア」で流�
 - 2026-12-21：ntfy の「テスト送信」が iPhone で「Load failed」になった（実機の報告）ため、送り方を変えた。JSON で送ると事前確認（プリフライト）が入るので、`https://ntfy.sh/トピック?title=…&priority=4&tags=…&click=…` に本文だけ text で POST（`mode:'no-cors'`）する形にした（返事は読めないので、送れたかは通知が来るかで確かめる）。`test_support.py` は新しい形で確認、ntfy.sh・実機は未確認
 - 2026-12-21（上の ntfy の送り方をさらに変更）：no-cors の POST は iPhone で「送りました」と出ても ntfy.sh に届かなかった（`/raw?poll=1&since=all` が空）。アドレスを開くだけの GET（`https://ntfy.sh/トピック/publish?message=…`）は実機で通知が届いたので、画像の読み込み（`new Image().src`）としてその形で送る。返事は読めないので、送れたかは通知が来るかで確かめる。`test_support.py` で確認、実機は未確認
 - 2026-12-21（ntfy の続き）：ntfy は、アドレスバーから開く GET は届くのに、ページの中から送ると（POST・fetch の GET・画像・リファラなし・非表示の枠、iPhone でも PC でも）届かなかった（原因は不明）。そこで **Telegram のボットでの通知を追加**（ntfy のコードは残してあり、両方設定すれば両方に送る）。管理サイトの「✈️ 応援が届いたときのスマホ通知（Telegram）」で、@BotFather で作ったボットのトークンを入れ、ボットに /start と送って「チャットIDを自動で入れる」→ 保存 → テスト送信。`api.telegram.org` は fetch で返事を読めるので、失敗の理由が画面に出る。トークンと chat id は管理サイト（localStorage `hct-admtg-v1`）と、`pushcfg` で届いた配信者の端末（`hct-push-v1` の `tg`）にだけ置く（リポジトリには書かない）。配信者の端末は応援が届くと `sendMessage?chat_id=…&text=…` を GET する（名前・金額・メッセージだけ、リンクなし）。`test_support.py` 26/26（Telegram は通信を差し替え）。**管理サイトの「テスト送信」が本物の Telegram に届くことは、ユーザーの iPhone で確認済み（2026-12-21）**。配信中に視聴者が応援を送ったときの通知（配信者の端末から送る分）は実機未確認。トークンは管理サイトとつながった全配信者の端末に渡るので、ほかの人が配信者のときはその人の端末にも入る
+- 2026-12-22：字幕（試作）。配信画面の「声を文字にして字幕を出す」（設定 `live.cap`、初期はオフ、配信中も切り替え可）で、配信者の声をブラウザの音声認識（Web Speech API、`ja-JP`）で文字にし、視聴者へ `cap` {on, x} で送る（末尾40文字、途中の文字は0.3秒に1回まで、6秒黙ると消える、保存しない）。視聴者は左上の「字幕を消す／出す」で自分の画面だけ切り替え（localStorage `hct-capoff-v1`）。小さい画面（PiP）には出ない
+  - 「声も届ける」がオンのときだけ動く。マイクのミュート中・ページが裏にあるときは認識も止める。ブラウザが認識を終えたら始め直す。音声はブラウザの会社（iPhone なら Apple）に送られることがある（画面にも書いてある）
+  - iPhone では getUserMedia のマイクと音声認識が取り合うおそれがあるので、認識中に配信のマイクが2秒以上止まったら、字幕をやめてマイクをつなぎ直し、理由を出す
+  - `test_caption.py` で確認（この環境では本物の音声認識が動かないので偽物に差し替え）。**実機で文字になるか・声と両立するか・精度・電池は未確認**
 ## まだ確認できていないこと（実機テストが必要）
 - iPhoneのSafariでカメラを使いながら、LINEの画面シェアをする組み合わせ。LINEが裏に回ったときにSafariがカメラを使えるか、通話の音声に影響しないか
 - 実機でのタップ修正の効き具合
