@@ -757,6 +757,13 @@ p[data-guide],li[data-guide]{position:relative;padding-right:30px}
         <div id="roomRows"></div>
         <div class="row"><button type="button" id="roomSave">保存して反映</button></div>
       </details>
+      <details class="postbox" id="gsndBox"><summary>🎁 ギフトの音</summary>
+        <label class="chk"><input type="checkbox" id="chkGsnd">ギフトが届いたら、配信者と視聴者の全員に音を鳴らす</label>
+        <p class="note">音源を選ぶと、その音に変わります（mp3・m4a・wav など）。先頭の無音を除いた最初の2秒だけを使います。選んだ音は視聴者のスマホにも送られるので、使ってよい音源を選んでください。</p>
+        <p class="note" id="gsndName"></p>
+        <div class="row"><button type="button" id="gsndPick">音源を選ぶ</button><button type="button" id="gsndTry">試し聞き</button><button type="button" class="hidden" id="gsndReset">最初の音に戻す</button></div>
+        <input type="file" id="gsndIn" accept="audio/*,.mp3,.m4a,.wav,.aac" class="hidden">
+      </details>
       <h3 class="calh">応援（PayPay）</h3>
       <div class="sctotal"><span id="scTotal"></span><button type="button" class="linkbtn hidden" id="scClear">記録を消す</button></div>
       <div class="coinline" id="coinList"></div>
@@ -872,7 +879,7 @@ const DEFAULTS = {
              eta: true, etaFmt: 'eta', paceMode: 'auto', paceMin: 5 },
   cam: { facing: 'environment', deviceId: '', fit: 'cover', zoom: 1, flipX: false, flipY: false },
   ui: { hideGear: false, seenHint: false, hiddenGuides: [] },
-  live: { mic: true, pass: '', hname: '', nflash: true, nsound: true, cap: false },
+  live: { mic: true, pass: '', hname: '', nflash: true, nsound: true, cap: false, gsnd: true },
   images: [],
   texts: []
 };
@@ -1793,6 +1800,7 @@ function liveUI(state, text) {
   $('#micMuteRow').classList.toggle('hidden', !live.mic);
   micState();
   $('#chkCap').checked = !!S.live.cap;
+  $('#chkGsnd').checked = S.live.gsnd !== false;
   $('#chkMic').checked = S.live.mic; $('#chkMic').disabled = state !== 'off';
   $('#chkNFlash').checked = S.live.nflash !== false; $('#chkNSound').checked = S.live.nsound !== false;
   if (document.activeElement !== $('#inLivePass')) $('#inLivePass').value = S.live.pass;
@@ -1950,6 +1958,7 @@ function liveAccept(conn) {
     conn.send({ t: 'likes', n: live.likes, add: 0, mul: mulOf(v.vid) });
     conn.send({ t: 'giftcost', map: giftCostMap() });
     conn.send({ t: 'cap', on: cap.on });
+    conn.send(gsndMsg());
     conn.send(liveSnapshot());
     liveSendImages(conn).then(() => liveSendNotes(conn, msg.have));
     v.call = live.peer.call(conn.peer, liveOutStream());
@@ -2224,6 +2233,7 @@ function viewerData(msg) {
   if (msg.t === 'viewers') { viewerWatchers(msg); return; }
   if (msg.t === 'gift') { giftShow(msg); return; }
   if (msg.t === 'cap') { capApply(msg); return; }
+  if (msg.t === 'gsnd') { gsndGot(msg); return; }
   if (msg.t === 'likes') { viewerLikes(msg); return; }
   if (msg.t === 'bye') { viewerWait('配信が止まりました。再開すると自動でつながります'); return; }
   if (msg.t === 'img') {
@@ -3213,6 +3223,7 @@ function giftShow(m) {
   const rr = r;
   rr.t = setTimeout(() => { rr.el.classList.add('out'); setTimeout(() => { rr.el.remove(); if (giftRows.get(key) === rr) giftRows.delete(key); }, 500); }, 4000);
   giftFx(g, m.name);
+  gsndPlay();
 }
 function giftFx(g, name) {
   const fx = $('#giftFx'), W = innerWidth, H = innerHeight, rnd = (a, b) => a + Math.random() * (b - a);
@@ -3506,7 +3517,7 @@ if (WATCH) {
 /* ---------- 配信者：視聴者からコメント・応援・ギフトが来たら、勉強中でも気づけるように大きく知らせる ---------- */
 let alertAc = null, alertT = 0, alertN = 0;
 function alertCtx() {
-  try { if (!alertAc) alertAc = new (window.AudioContext || window.webkitAudioContext)(); if (alertAc.state === 'suspended') alertAc.resume(); } catch (_) {}
+  try { if (!alertAc) alertAc = new (window.AudioContext || window.webkitAudioContext)(); if (alertAc.state !== 'running') alertAc.resume().catch(() => {}); } catch (_) {}
 }
 function alertChime() {                                // 「ピロン」と2音鳴らす
   if (!alertAc) return;
@@ -3522,7 +3533,7 @@ function alertChime() {                                // 「ピロン」と2音
 }
 function hostAlert(m) {
   if (WATCH) return;
-  if (S.live.nsound !== false) alertChime();
+  if (m.t === 'gift' && S.live.gsnd !== false) { /* ギフトの音は giftShow が鳴らす */ } else if (S.live.nsound !== false) alertChime();
   try { navigator.vibrate && navigator.vibrate([120, 80, 120]); } catch (_) {}
   if (S.live.nflash === false) return;
   const el = $('#hostAlert'), g = m.t === 'gift' ? GIFTS.find(x => x.id === m.g) : null;
@@ -3539,6 +3550,91 @@ function hostAlert(m) {
   alertT = setTimeout(() => { el.classList.remove('in'); alertN = 0; }, m.t === 'chat' ? 7000 : 9000);
 }
 if (!WATCH) document.addEventListener('touchend', alertCtx, { capture: true, passive: true });   // 画面に触れたときに音の準備をし直す
+
+/* ---------- ギフトの音：届いたら配信者・視聴者の全員の端末で同じ音を鳴らす ----------
+   配信者が音源を選ぶと、2秒・モノラルの小さな WAV（100KB ほど）に作り直して端末（IndexedDB 'giftsnd'）に置き、視聴者へ1回だけ送っておく。
+   ギフトのたびに音を送るのではなく、合図だけで各自の端末が鳴らす。選んでいなければ、プログラムで作った音を鳴らす */
+const GSND_SEC = 2, GSND_RATE = 24000, GSND_ID = 'giftsnd';
+const gsnd = { on: true, wav: null, name: '', buf: null, seq: 0, live: 0 };
+const gsndMsg = () => ({ t: 'gsnd', on: S.live.gsnd !== false, buf: S.live.gsnd !== false ? gsnd.wav : null });
+async function gsndDecode(ab) {
+  const ac = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, 1, GSND_RATE);   // 指で触れる前でも読める
+  return await ac.decodeAudioData(ab.slice(0));
+}
+async function gsndUse(wav) {                          // 鳴らせる形にして覚える（null なら最初の音）
+  const q = ++gsnd.seq; let b = null;
+  if (wav) try { b = await gsndDecode(wav); } catch (_) {}
+  if (q === gsnd.seq) gsnd.buf = b;
+}
+function gsndGot(m) {                                  // 視聴者：配信者から届いた音
+  gsnd.on = m.on !== false;
+  let b = m.buf || null;
+  if (b && ArrayBuffer.isView(b)) b = b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
+  gsndUse(b instanceof ArrayBuffer && b.byteLength < 400000 ? b : null);
+}
+function gsndPlay(force) {
+  if (TILE || POST) return;
+  if (!force && !(WATCH ? gsnd.on : S.live.gsnd !== false)) return;
+  if (!alertAc || alertAc.state !== 'running' || gsnd.live >= 4) return;   // まだ画面に触れていなければ鳴らさない（あとでまとめて鳴るのを防ぐ）。連打で重なるのは4つまで
+  try {
+    const t0 = alertAc.currentTime, out = alertAc.createGain(); out.connect(alertAc.destination);
+    let end;
+    if (gsnd.buf) {
+      out.gain.value = .8;
+      end = alertAc.createBufferSource(); end.buffer = gsnd.buf; end.connect(out); end.start(t0); end.stop(t0 + GSND_SEC + .1);
+    } else {                                           // 最初の音：きらきらと上がる4音
+      out.gain.value = .3;
+      [[1047, 0], [1319, .09], [1568, .18], [2093, .27]].forEach(([f, d], i) => {
+        const o = alertAc.createOscillator(), g = alertAc.createGain(), len = i === 3 ? 1 : .35;
+        o.type = 'triangle'; o.frequency.value = f;
+        g.gain.setValueAtTime(0, t0 + d); g.gain.linearRampToValueAtTime(1, t0 + d + .01); g.gain.exponentialRampToValueAtTime(.001, t0 + d + len);
+        o.connect(g).connect(out); o.start(t0 + d); o.stop(t0 + d + len); end = o;
+      });
+    }
+    gsnd.live++; end.onended = () => { gsnd.live--; out.disconnect(); };
+  } catch (_) {}
+}
+/* 選んだ音源を、先頭の無音を除いて2秒・モノラルの WAV に作り直す */
+async function gsndMake(file) {
+  const src = await gsndDecode(await file.arrayBuffer());
+  const ch = []; for (let c = 0; c < src.numberOfChannels; c++) ch.push(src.getChannelData(c));
+  let i0 = 0; while (i0 < src.length && !ch.some(d => Math.abs(d[i0]) > .01)) i0++;
+  if (i0 >= src.length) throw new Error('音が入っていません');
+  const dur = Math.min(GSND_SEC, (src.length - i0) / src.sampleRate), n = Math.max(1, Math.ceil(dur * GSND_RATE));
+  const oc = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, n, GSND_RATE);
+  const node = oc.createBufferSource(); node.buffer = src; node.connect(oc.destination); node.start(0, i0 / src.sampleRate);
+  const x = (await oc.startRendering()).getChannelData(0);
+  let peak = 0; for (let i = 0; i < n; i++) peak = Math.max(peak, Math.abs(x[i]));
+  const k = peak > 0 ? Math.min(8, .9 / peak) : 1, fade = Math.min(n, Math.round(GSND_RATE * .12));   // 小さすぎる・大きすぎる音をそろえ、終わりは短く消していく
+  const v = new DataView(new ArrayBuffer(44 + n * 2)), str = (o, t) => [...t].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  str(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); str(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, GSND_RATE, true); v.setUint32(28, GSND_RATE * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36, 'data'); v.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.round(clamp(x[i] * k * Math.min(1, (n - i) / fade), -1, 1) * 32767), true);
+  return v.buffer;
+}
+function gsndUI() {
+  $('#chkGsnd').checked = S.live.gsnd !== false;
+  $('#gsndName').textContent = 'いまの音：' + (gsnd.wav ? gsnd.name : '最初の音（きらきら）');
+  $('#gsndReset').classList.toggle('hidden', !gsnd.wav);
+}
+if (!WATCH && !POST) {
+  idbGet(GSND_ID).then(x => { if (x && x.buf && !gsnd.wav) { gsnd.wav = x.buf; gsnd.name = x.name || '選んだ音源'; gsndUse(x.buf); liveBroadcast(gsndMsg()); } }).catch(() => {}).then(gsndUI);
+  $('#chkGsnd').addEventListener('change', e => { S.live.gsnd = e.target.checked; save(); liveBroadcast(gsndMsg()); });
+  $('#gsndPick').addEventListener('click', () => $('#gsndIn').click());
+  $('#gsndTry').addEventListener('click', () => { alertCtx(); setTimeout(() => gsndPlay(true), 60); });
+  $('#gsndIn').addEventListener('change', async e => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    if (f.size > 30e6) { toast('ファイルが大きすぎます（30MB まで）', 3500); return; }
+    toast('音源を読み込んでいます…');
+    let wav; try { wav = await gsndMake(f); } catch (_) { toast('この音源は使えませんでした。mp3 か m4a で試してください', 4000); return; }
+    gsnd.wav = wav; gsnd.name = clip(f.name, 40); await gsndUse(wav); gsndUI(); liveBroadcast(gsndMsg());
+    try { await idbPut(GSND_ID, { type: 'audio/wav', buf: wav, name: gsnd.name }); toast('ギフトの音を変えました'); } catch (_) { toast('音は変えましたが、保存できませんでした。ページを開き直すと元の音に戻ります', 4000); }
+  });
+  $('#gsndReset').addEventListener('click', () => { gsnd.wav = null; gsnd.name = ''; gsndUse(null); gsndUI(); idbDel(GSND_ID).catch(() => {}); liveBroadcast(gsndMsg()); toast('最初の音に戻しました'); });
+} else if (WATCH && !TILE) {                           // 視聴者：画面に触れたときに音の準備をする（iPhone は触れるまで鳴らせない）
+  const ready = () => { try { if (navigator.audioSession && navigator.audioSession.type !== 'playback') navigator.audioSession.type = 'playback'; } catch (_) {} alertCtx(); };   // 消音モードでも動画と同じように鳴るように
+  ['touchend', 'click', 'keydown'].forEach(ev => document.addEventListener(ev, ready, { capture: true, passive: true }));
+}
 
 /* ---------- キーボードを閉じる ----------
    iPhone は入力欄から外れないとキーボードが閉じない。送ったあとと、入力欄の外を触ったときに外す。 */
