@@ -41,6 +41,13 @@ async def main():
         if supported:
             check("viewer: PiP button shown while watching", await wait_for(v, "!document.getElementById('pipBtn').classList.contains('hidden')", 8000))
             await wait_for(v, "document.getElementById('video').readyState >= 2", 8000)
+            for w in (320, 390):                        # 名前が長いので、狭い画面でも折り返さず、左上のボタンや ❤️ と重ならないこと
+                await v.set_viewport_size({"width": w, "height": 700}); await v.wait_for_timeout(300)
+                hit = await v.evaluate("""() => { const b = document.getElementById('pipBtn'), r = b.getBoundingClientRect(); if (r.height > 36 || r.left < 0) return ['size', r.height, r.left];
+                    return [...document.querySelectorAll('button,#likeBox,#likeCount,#watchers')].filter(e => { const q = e.getBoundingClientRect(); return e !== b && !b.contains(e) && !e.contains(b) && q.width && getComputedStyle(e).visibility !== 'hidden' &&
+                      q.left < r.right && q.right > r.left && q.top < r.bottom && q.bottom > r.top; }).map(e => e.id || e.className); }""")
+                check(f"viewer: PiP button fits at {w}px", hit == [], hit); await v.screenshot(path=f"dev/tests/shots/pip-{w}.png")
+            await v.set_viewport_size({"width": 390, "height": 844})
             await v.click("#pipBtn")
             entered = await wait_for(v, "document.pictureInPictureElement === document.getElementById('video')", 5000)
             if entered:
@@ -51,7 +58,7 @@ async def main():
                 check("viewer: left PiP", await wait_for(v, "!document.pictureInPictureElement", 5000))
             else:
                 print("NOTE: this headless Chrome cannot open a PiP window; checked the button only")
-                check("viewer: failure shown as toast", await v.evaluate("document.getElementById('toast').textContent.includes('小さい画面')"))
+                check("viewer: failure shown as toast", await v.evaluate("document.getElementById('toast').textContent.includes('ピクチャインピクチャ')"))
         else:
             check("viewer: PiP button hidden when unsupported", not await v.is_visible("#pipBtn"))
         # ページから離れたら自動で小さい画面にする（離れたことを作り出して、小さい画面を頼んだかを見る）
