@@ -12,10 +12,14 @@ iPhoneのSafariでこのページを開き、LINEの「画面シェア」で流�
 - 返信は日本語で書く
 - 日本語を表示する部分には日本語フォント（Noto Sans JP など）を使う。中国語用フォントは使わない
 - 確認できていないこと（特に実機のiPhoneやLINEでの動作）は、未確認だとはっきり書く
-- main への反映（公開）はユーザーの許可を待たなくてよい（2026-12-21 にユーザーが許可）。テストが全部通ったら作業ブランチと main に push し、反映したことをあとで伝える
-- 変更したら `dev/tests` のテストを実行してから push する
+- main への反映（公開）はユーザーの許可を待たなくてよい（2026-12-21 にユーザーが許可）。最後の全体テストが通ったら作業ブランチと main に push し、反映したことをあとで伝える
+- テスト（`dev/tests`）は、変更した部分に関係するものだけを1回実行する。全体のテストは、最後（push の前）に1回だけ
   - 起動：リポジトリ直下で `python3 -m http.server 8765`
   - 実行：`python3 dev/tests/test_page.py` / `test_eta.py` / `test_tap.py` / `test_guides.py` / `test_zoom.py` / `test_text.py` / `test_live.py` / `test_chat.py` / `test_audio.py` / `test_viewer_msg.py` / `test_dup.py` / `test_reconnect.py` / `test_remember.py` / `test_notes.py` / `test_gift.py` / `test_pip.py` / `test_orient.py` / `test_watchers.py` / `test_keyboard.py` / `test_likes.py` / `test_post.py` / `test_admin.py` / `test_calendar.py` / `test_syslog.py` / `test_support.py` / `test_ice.py` / `test_room.py` / `test_roompass.py` / `test_caption.py` / `test_giftsound.py` / `test_giftsound_admin.py`（Playwright と Chrome の仮カメラを使う）
+- 頼まれていないベンチマーク、新旧の比較、通ったテストの再実行はしない。ただし、不具合の修正では、直す前に失敗して直した後に通ることを確かめてよい。テストが通ったあとにコードを変えたら、関係するテストはもう一度実行する
+- 再現しにくいバグや、データ移行のような危険な変更は、必要なだけ確認してよい（上の2つより優先）
+- 頼まれたことだけをやる。ほかに直した方がいい点を見つけたら、手を付けずに最後に列挙する
+- 作業前に方針を短く伝える。大きな段階に入るとき、方針を変えるとき、時間のかかる処理を始めるときも一言知らせる
 
 ## 実装済みの機能
 - カメラ：外カメラ／内カメラ・レンズの切り替え、反転、ズーム、表示の合わせ方。LINEから戻ったときにカメラが止まっていたら自動で再起動
