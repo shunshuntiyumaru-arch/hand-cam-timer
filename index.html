@@ -720,9 +720,9 @@ p[data-guide],li[data-guide]{position:relative;padding-right:30px}
       <label class="field">コメントで使う名前<input type="text" id="inHostName" maxlength="20" autocomplete="off" placeholder="例：はると"></label>
       <label class="chk"><input type="checkbox" id="chkNFlash">コメントが来たら大きく知らせる</label>
       <label class="chk"><input type="checkbox" id="chkNSound">音でも知らせる<span class="gi" data-guide="nsound-mic">（声を届けているときは、配信にも少し入ります）</span></label>
-      <label class="chk"><input type="checkbox" id="chkMic">声も届ける<span class="gi" data-guide="mic-use">（マイクを使う）</span></label>
-      <label class="chk"><input type="checkbox" id="chkCap">声を文字にして字幕を出す（試作）</label>
-      <p class="note" data-guide="cap-note">「声も届ける」がオンのときだけ動きます。声を文字にするために、マイクの音がブラウザの会社（iPhone なら Apple）に送られることがあります。視聴者は自分の画面で字幕を消せます。</p>
+      <label class="chk"><input type="checkbox" id="chkMic">音声</label>
+      <label class="chk"><input type="checkbox" id="chkCap">字幕を表示する</label>
+      <p class="note" data-guide="cap-note">字幕は「音声」がオンのときだけ動きます。声を文字にするために、マイクの音がブラウザの会社（iPhone なら Apple）に送られることがあります。視聴者は自分の画面で字幕を消せます。</p>
       <p class="note hidden" id="capState" role="status"></p>
       <label class="field">視聴用のリンク<input type="text" id="liveUrl" readonly aria-label="視聴用のリンク"></label>
       <div class="row"><button type="button" id="liveShare">リンクを送る</button><button type="button" id="liveCopy">コピー</button></div>
@@ -3868,7 +3868,7 @@ function capSync() {                                   // いまの設定とマ�
   if (!SR) { capSay('このブラウザは声を文字にする機能に対応していません。'); return; }
   if (cap.err) return;
   if (live.state === 'off') { capStop(); capSay(''); return; }
-  if (!t) { capStop(); capSay('「声も届ける」がオフか、マイクを使えていないので、字幕は出ません。'); return; }
+  if (!t) { capStop(); capSay('「音声」がオフか、マイクを使えていないので、字幕は出ません。'); return; }
   if (!t.enabled || document.visibilityState !== 'visible') { capStop(); capSay(t.enabled ? '' : 'マイクをミュートしているので、字幕も止めています。'); return; }
   const bad = t.muted || t.readyState === 'ended';
   if (bad && cap.rec && !cap.guard) cap.guard = setTimeout(() => {

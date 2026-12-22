@@ -62,7 +62,7 @@ async def main():
         lbl = await pg.evaluate("document.querySelector('#posGrid').parentElement.firstChild.textContent.trim()")
         check("inline guide gone, label kept", not await pg.is_visible("[data-guide=pos-drag]") and lbl == "位置", lbl)
         # 配信画面のガイド（説明・ノート・ラベル内の補足）も消える
-        for g in ["live-note", "notes", "livepass-who", "mic-use"]:
+        for g in ["live-note", "notes", "livepass-who", "nsound-mic"]:
             check(f"live guide {g} hidden", await pg.evaluate(f"document.querySelector('[data-guide={g}]').classList.contains('hidden')"))
 
         # 元に戻す
