@@ -31,7 +31,7 @@ h1{font-size:18px;margin:0}
 .live{background:#12151e;border:1px solid rgba(255,255,255,.1);border-radius:16px;margin:14px 0;overflow:hidden}
 #ledBox{background:#1b2230;border:1px solid #2b3447;border-radius:12px;padding:4px 14px 12px;margin-bottom:12px}#ledBox>summary{cursor:pointer;font-weight:800;padding:10px 0}#ledSum{color:#ffd166}#ledList h3{font-size:14px;margin:16px 0 4px;color:#bcd}
 .led{display:flex;align-items:baseline;gap:4px 10px;flex-wrap:wrap;padding:9px 0;border-top:1px solid rgba(255,255,255,.08)}.led .a{font-weight:800;color:#ffd166;min-width:5.2em}.led .n{font-weight:700;overflow-wrap:anywhere}.led .d{font-size:12px;color:#99a}.led .s{font-size:12px;font-weight:700;padding:2px 9px;border-radius:999px;background:#4a3a10;color:#ffd166;margin-left:auto}.led.got .s{background:#14532d;color:#86efac}.led.no .s{background:#2a2f3d;color:#bbc}.led.no .a{color:#99a}
-.led .x{flex-basis:100%;font-size:13px;color:#bcd;overflow-wrap:anywhere}.led .x:empty{display:none}.led button{padding:5px 10px;font-size:12px}
+.led .x{flex-basis:100%;font-size:13px;color:#bcd;overflow-wrap:anywhere}.led .x:empty{display:none}.led button{padding:5px 10px;font-size:12px}.led .pp{font-size:12px;font-weight:700;color:#8ab4ff;padding:5px 0}
 #sups h2{font-size:16px;margin:6px 0 10px}#sups .sup{background:#1b2230;border:1px solid #2b3447;border-left:5px solid #f5a623;border-radius:12px;padding:12px;margin-bottom:10px}
 #sups .sup .h{display:flex;gap:8px;flex-wrap:wrap;align-items:baseline;font-weight:800}#sups .sup .a{font-size:20px;color:#ffd166}#sups .sup .m{margin:6px 0;word-break:break-all}
 #sups .sup .r{display:flex;gap:8px;flex-wrap:wrap}#sups .sup a{display:inline-block;padding:8px 14px;border-radius:10px;background:#2a7de1;color:#fff;font-weight:800;text-decoration:none}
@@ -639,13 +639,15 @@ const LEDKEY = 'hct-ledger-v1', ST = { wait: 'まだ', got: '受け取り済み'
 const led = { items: {}, dirty: {}, wait: new Map(), err: '', at: 0, t: 0, busy: false };
 try { const j = JSON.parse(localStorage.getItem(LEDKEY) || '{}'); led.items = j.items || {}; led.dirty = j.dirty || {}; } catch (_) {}
 const ledSave = () => { try { localStorage.setItem(LEDKEY, JSON.stringify({ items: led.items, dirty: led.dirty })); } catch (_) {} };
+const PAYPAY = /^https:\/\/([\w-]+\.)*paypay\.ne\.jp(\/|$)/;
 function ledRec(x, host, st) {                           // 形を確かめてそろえる。おかしなものは null
   const s = (v, n) => typeof v === 'string' ? v.slice(0, n) : '', at = typeof (x || {}).at === 'number' ? x.at : Date.parse((x || {}).at);
   if (!x || typeof x.id !== 'string' || !/^[a-z0-9]{6,20}$/.test(x.id) || !Number.isInteger(x.amount) || x.amount < 1 || x.amount > 100000 || !(at > 16e11 && at < 4e12)) return null;
-  return { id: x.id, n: s(x.name, 20), a: x.amount, x: s(x.text, 100), h: s(host, 20), at, st };
+  return { id: x.id, n: s(x.name, 20), a: x.amount, x: s(x.text, 100), h: s(host, 20), at, st, l: PAYPAY.test(x.link) ? s(x.link, 300) : '' };
 }
 function ledPut(r, how) {
   if (!r) return; const { id, ...v } = r;
+  if (v.st === 'del') v.l = ''; else if (!v.l) v.l = (led.items[id] || {}).l || '';   // 配信者の端末から届く控えにはリンクがないので、前に残した分を守る
   led.items[id] = v; if (how === 1 || !led.dirty[id]) led.dirty[id] = how;
   ledSave(); ledUI(); clearTimeout(led.t); led.t = setTimeout(ledSync, 1500);
 }
@@ -661,15 +663,16 @@ async function ledSync() {
   try {
     const token = await user.getIdToken(), j = await fs('GET', '/documents/ledger?pageSize=100', token);
     ((j || {}).documents || []).forEach(d => Object.entries((fsDec({ mapValue: { fields: d.fields || {} } }) || {}).items || {}).forEach(([id, v]) => {
-      const w = led.dirty[id];
+      const w = led.dirty[id], o = led.items[id];
+      if (o && !o.l !== !v.l && o.st !== 'del' && v.st !== 'del') { if (o.l) { v.l = o.l; led.dirty[id] = w || 3; } else o.l = v.l; }   // リンクは、どちらかの端末にあれば残す（3＝リンクだけ書き足す）
       if (w === 1 || (w === 2 && v.st === 'wait' && led.items[id].st === 'got')) return;
-      led.items[id] = v; delete led.dirty[id];
+      led.items[id] = v; if (led.dirty[id] !== 3) delete led.dirty[id];
     }));
     const by = {};
     Object.keys(led.dirty).forEach(id => { const v = led.items[id]; if (v) (by[new Date(v.at).toISOString().slice(0, 7)] = by[new Date(v.at).toISOString().slice(0, 7)] || []).push(id); });
     for (const [m, ids] of Object.entries(by)) for (let i = 0; i < ids.length; i += 40) {
       const part = ids.slice(i, i + 40), sent = part.map(id => led.items[id]), S = v => ({ stringValue: v || '' });
-      const fields = Object.fromEntries(part.map((id, k) => { const v = sent[k]; return [id, { mapValue: { fields: { n: S(v.n), x: S(v.x), h: S(v.h), st: S(v.st), a: { integerValue: String(v.a) }, at: { integerValue: String(v.at) } } } }]; }));
+      const fields = Object.fromEntries(part.map((id, k) => { const v = sent[k]; return [id, { mapValue: { fields: { n: S(v.n), x: S(v.x), h: S(v.h), st: S(v.st), l: S(v.l), a: { integerValue: String(v.a) }, at: { integerValue: String(v.at) } } } }]; }));
       await fs('PATCH', '/documents/ledger/' + m + '?' + part.map(id => 'updateMask.fieldPaths=' + encodeURIComponent('items.`' + id + '`')).join('&'), token, { fields: { items: { mapValue: { fields } } } });
       part.forEach((id, k) => { if (led.items[id] === sent[k]) delete led.dirty[id]; });
     }
@@ -694,10 +697,11 @@ function ledUI() {
     const t = new Date(r.at), m = `${t.getFullYear()}年${t.getMonth() + 1}月`;
     if (m !== last) { last = m; const h = document.createElement('h3'), l = list.filter(y => { const d = new Date(y.at); return `${d.getFullYear()}年${d.getMonth() + 1}月` === m; }); h.textContent = `${m}　受け取り済み ¥${num(sum(l, 'got'))}（${cnt(l, 'got')}件）`; box.appendChild(h); }
     const el = document.createElement('div'); el.className = 'led ' + r.st;
-    el.innerHTML = '<span class="a"></span><span class="n"></span><span class="d"></span><span class="s"></span><button type="button" class="ok">受け取り済みにする</button><button type="button" class="rm">消す</button><div class="x"></div>';
+    el.innerHTML = '<span class="a"></span><span class="n"></span><span class="d"></span><span class="s"></span><a class="pp" target="_blank" rel="noopener noreferrer">PayPay のリンクを開く</a><button type="button" class="ok">受け取り済みにする</button><button type="button" class="rm">消す</button><div class="x"></div>';
     const q = c => el.querySelector(c);
     q('.a').textContent = '¥' + num(r.a); q('.n').textContent = r.n || '（名前なし）'; q('.s').textContent = ST[r.st]; q('.x').textContent = r.x || '';
     q('.d').textContent = `${t.getMonth() + 1}/${t.getDate()} ${t.getHours()}:${String(t.getMinutes()).padStart(2, '0')}` + (r.h ? `　${r.h} の配信` : '');
+    if (PAYPAY.test(r.l)) q('.pp').href = r.l; else q('.pp').remove();   // コインを渡したあとでも開ける
     const { live: on, ...rec } = r;
     if (on) { q('.ok').remove(); q('.rm').remove(); }     // いま届いているものは、上のカードで操作する（コインを渡すため）
     else {
@@ -740,9 +744,9 @@ async function loadSupports(token) {
     el.querySelector('.a').textContent = '¥' + num(d.amount); el.querySelector('.n').textContent = d.name;
     const t = new Date(d.at); el.querySelector('.t').textContent = `${d.host || ''} ${t.getMonth() + 1}/${t.getDate()} ${t.getHours()}:${String(t.getMinutes()).padStart(2, '0')}`;
     el.querySelector('.m').textContent = d.text || '';
-    const a = el.querySelector('a'); if (/^https:\/\/([\w-]+\.)*paypay\.ne\.jp(\/|$)/.test(d.link)) a.href = d.link; else a.remove();
+    const a = el.querySelector('a'); if (PAYPAY.test(d.link)) a.href = d.link; else a.remove();
     const del = async st => {
-      try { await fs('DELETE', '/documents/supports/' + d.doc, await user.getIdToken()); feeds.supports.docs.delete(d.doc); led.wait.delete(d.doc); ledPut(ledRec({ id: d.doc, name: d.name, amount: d.amount, text: d.text, at: d.at }, d.host, st), 1); el.remove(); supSeen.delete(d.doc); if (!box.children.length) $('#sups').classList.add('hidden'); } catch (_) { toast('消せませんでした'); }
+      try { await fs('DELETE', '/documents/supports/' + d.doc, await user.getIdToken()); feeds.supports.docs.delete(d.doc); led.wait.delete(d.doc); ledPut(ledRec({ id: d.doc, name: d.name, amount: d.amount, text: d.text, at: d.at, link: d.link }, d.host, st), 1); el.remove(); supSeen.delete(d.doc); if (!box.children.length) $('#sups').classList.add('hidden'); } catch (_) { toast('消せませんでした'); }
     };
     el.querySelector('.got').addEventListener('click', () => {      // 配信者の端末に「受け取り済み」を伝える（コインを渡す）。つながっていなければ消さない
       if (hostGave(d.doc)) { del('got'); return; }          // コインはもう渡っているので、つながっていなくても消せる
@@ -753,7 +757,7 @@ async function loadSupports(token) {
     el.querySelector('.nocoin').addEventListener('click', () => del('no'));
     box.appendChild(el);
   });
-  led.wait = new Map(list.map(d => ledRec({ id: d.doc, name: d.name, amount: d.amount, text: d.text, at: d.at }, d.host, 'wait')).filter(Boolean).map(r => [r.id, r])); ledUI();
+  led.wait = new Map(list.map(d => ledRec({ id: d.doc, name: d.name, amount: d.amount, text: d.text, at: d.at, link: d.link }, d.host, 'wait')).filter(Boolean).map(r => [r.id, r])); ledUI();
   if (junk.length) supSweep(junk, token).catch(() => {});
   if (fresh.length) {
     supChime(); toast('💴 応援が届きました：' + fresh.map(d => `${d.name} ¥${num(d.amount)}`).join('、'), 5000);

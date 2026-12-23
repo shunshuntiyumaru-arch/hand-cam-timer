@@ -156,7 +156,9 @@ async def main():
         await adm.click("#ledBox summary"); await adm.wait_for_timeout(2500)
         check("ledger lists received and pending ones with totals", await adm.evaluate(LED) == [["¥1,000", "たろう", "受け取り済み"], ["¥500", "たろう", "まだ"]] and "受け取り済み ¥1,000（1件） ／ まだ ¥500（1件）" in await adm.text_content("#ledSum"), (await adm.evaluate(LED), await adm.text_content("#ledSum")))
         months = fs_call("GET", "ledger").get("documents", [])
-        check("ledger is stored for other devices, no PayPay link in it", len(months) == 1 and "paypay" not in json.dumps(months).lower(), months)
+        check("ledger is stored for other devices, with the link", len(months) == 1 and LINK in json.dumps(months), months)
+        PP = "[...document.querySelectorAll('#ledList .led')].map(e => (e.querySelector('.pp') || {}).href || '')"
+        check("link can still be opened after the coins are given and the card is gone", await adm.evaluate(PP) == [LINK, LINK], await adm.evaluate(PP))
         check("rules: ledger is for the admin only", fs_call("GET", "ledger", token=None) == 403 and fs_call("PATCH", "ledger/2026-12", token=None, body={"fields": {"items": {"mapValue": {"fields": {}}}}}) == 403)
         # 別の端末：この一覧ができる前に受け取った分（配信者の端末の控えだけにある）も入る。ルールを貼っていなくても、その端末では使える
         await h.evaluate("""() => { const A = JSON.parse(localStorage.getItem('hct-sc-v1')), t = Date.now();
@@ -175,10 +177,12 @@ async def main():
         # 配信画面のチェックを外す・付けると、つながっている管理サイトの一覧も変わる
         TOG = "() => [...document.querySelectorAll('#scList .scitem')].find(r => r.textContent.includes('1,000')).querySelector('input').click()"
         await h.evaluate(TOG); a = await wait_for(l2, f"{LED}[0][2] === 'まだ'", 5000); await h.evaluate(TOG); z = await wait_for(l2, f"{LED}[0][2] === '受け取り済み'", 5000)
+        l2pp = await l2.evaluate(PP)
         check("the streamer's own checkbox is followed", a and z)
         await l2.wait_for_timeout(2500); await l2c.close()
         await adm.evaluate("document.getElementById('ledBox').open = false"); await adm.reload(); await adm.wait_for_function("document.querySelectorAll('#lives .live.on').length === 1", timeout=25000); await adm.click("#ledBox summary"); await adm.wait_for_timeout(2000)
         check("the first device sees what the other one gathered", await adm.evaluate(LED) == want[:3], await adm.evaluate(LED))
+        check("link survives check changes, other devices and reloads; none where it was never kept", await adm.evaluate(PP) == [LINK, LINK, ""] and l2pp == [LINK, LINK, ""], (await adm.evaluate(PP), l2pp))
         await adm.evaluate("document.getElementById('ledBox').open = false")
 
         # 配信者がチェックでコインを渡す。リンクのカードは管理サイトに残り、コインの二重渡しも、合計からの漏れもない
