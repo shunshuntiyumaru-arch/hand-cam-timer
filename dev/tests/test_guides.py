@@ -62,8 +62,17 @@ async def main():
         lbl = await pg.evaluate("document.querySelector('#posGrid').parentElement.firstChild.textContent.trim()")
         check("inline guide gone, label kept", not await pg.is_visible("[data-guide=pos-drag]") and lbl == "位置", lbl)
         # 配信画面のガイド（説明・ノート・ラベル内の補足）も消える
-        for g in ["live-note", "notes", "livepass-who", "nsound-mic"]:
+        for g in ["live-note", "notes", "livepass-who", "nsound-mic", "gsnd", "standalone", "room", "room-manual", "room-pass", "post-own", "hidegear"]:
             check(f"live guide {g} hidden", await pg.evaluate(f"document.querySelector('[data-guide={g}]').classList.contains('hidden')"))
+
+        # 配信画面と使い方に、消えない説明文（決まった文の .note）が残っていない。状態を出す欄は空で始まる
+        left = await pg.evaluate("[...document.querySelectorAll('#panel .note:not([data-guide])')].filter(e => !e.id).map(e => e.textContent).filter(t => !t.startsWith('まだ'))")
+        check("no untagged explanations left in the panel", left == [], left)
+        # あとから増えたガイドも、開き直したときに出ない
+        await pg.evaluate("(() => { const k = 'hct-settings-v1', s = JSON.parse(localStorage.getItem(k)); s.ui.hiddenGuides = s.ui.hiddenGuides.filter(g => g !== 'gsnd'); localStorage.setItem(k, JSON.stringify(s)); })()")
+        await pg.reload(); await pg.wait_for_timeout(1500)
+        check("guides added later stay hidden after a wipe", await pg.evaluate(VISIBLE) == 0, await pg.evaluate(VISIBLE))
+        await pg.evaluate("document.body.classList.contains('edit') || document.getElementById('gear').click()"); await pg.wait_for_timeout(300)
 
         # 元に戻す
         await pg.click(".tab[data-pane=p-help]")

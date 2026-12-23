@@ -723,7 +723,7 @@ p[data-guide],li[data-guide]{position:relative;padding-right:30px}
       <label class="field">視聴用のリンク<input type="text" id="liveUrl" readonly aria-label="視聴用のリンク"></label>
       <div class="row"><button type="button" id="liveShare">リンクを送る</button><button type="button" id="liveCopy">コピー</button></div>
       <p id="liveNotice" class="hidden" role="alert"></p>
-      <p class="note hidden" id="standaloneNote" style="color:#ff9a9a">ホーム画面のアイコンから開いていると、視聴者がつながらないことがあります。Safari でこのページを開いて配信してください。</p>
+      <div class="hidden" id="standaloneNote"><p class="note" data-guide="standalone" style="color:#ff9a9a">ホーム画面のアイコンから開いていると、視聴者がつながらないことがあります。Safari でこのページを開いて配信してください。</p></div>
       <div class="row big"><button type="button" class="primary" id="liveStart">配信を始める</button></div>
       <div id="liveOn" class="hidden">
         <div class="livestat"><span class="dot"></span><span id="liveStatus"></span><span class="lc">視聴 <b id="liveCount">0</b>人</span><span class="who" id="liveWho"></span></div>
@@ -739,24 +739,24 @@ p[data-guide],li[data-guide]{position:relative;padding-right:30px}
       <p class="note" data-guide="notes">配信中は画面の ✍️ からも投稿できます。投稿したノートは、視聴者が「勉強の軌跡W」で見られます（パスワードが合った人だけ）。写真はこの端末に残り、あとから入った視聴者にも届きます。</p>
       <details class="postbox"><summary>📲 iPad など別の端末から投稿する</summary>
         <p class="note" data-guide="notes-post">このリンクを iPad で開くと、撮る・選ぶだけで、配信中のこのスマホにノートが届きます。リンクを知っている人は誰でも投稿できるので、自分だけで使ってください（視聴者に送らない）。</p>
-        <label class="field">投稿用のリンク（自分用）<input type="text" id="postUrl" readonly aria-label="投稿用のリンク"></label>
+        <label class="field">投稿用のリンク<span class="gi" data-guide="post-own">（自分用）</span><input type="text" id="postUrl" readonly aria-label="投稿用のリンク"></label>
         <div class="row"><button type="button" id="postShare">リンクを送る</button><button type="button" id="postCopy">コピー</button><button type="button" id="postNew">新しいリンクにする</button></div>
       </details>
       <div class="sctotal"><span id="notesTotal"></span><button type="button" class="linkbtn hidden" id="notesSee">見る</button><button type="button" class="linkbtn hidden" id="notesClear">全部消す</button></div>
       <div class="notelist" id="noteList"></div>
 
       <details class="postbox" id="roomBox" hidden><summary>みんなで勉強（β）— ほかの人の配信を小さく並べる</summary>
-        <p class="note">仲間3人までの視聴用リンクとパスワードを入れると、その人たちの配信をこの画面の下に小さく並べます（音は初期状態でオフ。🔇を押すとその人の声が出ます）。自分の配信は今までどおりで、仲間はあなたの配信を見る側にもなります（仲間も同じように設定すると、お互いに見られます）。端末とモバイル回線への負荷が増えるので、重いときは「使う」を外すと元に戻ります。</p>
+        <p class="note" data-guide="room">仲間3人までの視聴用リンクとパスワードを入れると、その人たちの配信をこの画面の下に小さく並べます（音は初期状態でオフ。🔇を押すとその人の声が出ます）。自分の配信は今までどおりで、仲間はあなたの配信を見る側にもなります（仲間も同じように設定すると、お互いに見られます）。端末とモバイル回線への負荷が増えるので、重いときは「使う」を外すと元に戻ります。</p>
         <label class="chk"><input type="checkbox" id="roomOn">使う</label>
-        <label class="field">部屋の合言葉（同じ合言葉の人どうしが自動で並びます。仲間のリンクは要りません）<input type="text" id="roomPass" maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-        <p class="note">下の欄は、合言葉を使わずに、リンクとパスワードで1人ずつ入れたいときだけ使います。</p>
+        <label class="field">部屋の合言葉<span class="gi" data-guide="room-pass">（同じ合言葉の人どうしが自動で並びます。仲間のリンクは要りません）</span><input type="text" id="roomPass" maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+        <p class="note" data-guide="room-manual">下の欄は、合言葉を使わずに、リンクとパスワードで1人ずつ入れたいときだけ使います。</p>
         <div id="roomRows"></div>
         <div class="row"><button type="button" id="roomSave">保存して反映</button></div>
       </details>
       <details class="postbox" id="gsndBox"><summary>🎁 ギフトの音</summary>
         <label class="chk"><input type="checkbox" id="chkGsnd">ギフトが届いたら、配信者と視聴者の全員に音を鳴らす</label>
         <label class="chk"><input type="checkbox" id="chkGsndMe">自分（配信者）の端末では鳴らさない</label>
-        <p class="note">動画か音源を選ぶと、その音に変わります（動画は音だけを使います）。10秒までは全部流れ、最後の0.5秒ほどは小さくなって消えます。選んだ音は視聴者のスマホにも送られるので、使ってよいものを選んでください。</p>
+        <p class="note" data-guide="gsnd">動画か音源を選ぶと、その音に変わります（動画は音だけを使います）。10秒までは全部流れ、最後の0.5秒ほどは小さくなって消えます。選んだ音は視聴者のスマホにも送られるので、使ってよいものを選んでください。</p>
         <p class="note" id="gsndName"></p>
         <div class="row"><button type="button" id="gsndPick">動画・音源を選ぶ</button><button type="button" id="gsndTry">試し聞き</button><button type="button" class="hidden" id="gsndReset">最初の音に戻す</button></div>
         <input type="file" id="gsndIn" accept="video/*,audio/*,.mp4,.mov,.mp3,.m4a,.wav,.aac" class="hidden">
@@ -819,7 +819,7 @@ p[data-guide],li[data-guide]{position:relative;padding-right:30px}
         <li data-guide="tip-home">Safariの共有ボタン →「ホーム画面に追加」から開くと、アドレスバーなしの全画面で使えます</li>
         <li data-guide="tip-pos">位置は画面に対する割合で保存されるので、縦向き・横向きのどちらで配信するか決めてから配置してください</li>
       </ul>
-      <label class="chk"><input type="checkbox" id="chkHideGear">配信中は右下の設定ボタンも隠す（長押しで設定を開く）</label>
+      <label class="chk"><input type="checkbox" id="chkHideGear">配信中は右下の設定ボタンも隠す<span class="gi" data-guide="hidegear">（長押しで設定を開く）</span></label>
       <div class="wipe">
         <button type="button" id="wipeBtn"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="3" width="16" height="8" rx="1.5"/><line x1="2" y1="11" x2="22" y2="11"/><line x1="7" y1="14" x2="7" y2="21"/><line x1="10.5" y1="14" x2="10.5" y2="19"/><line x1="14" y1="14" x2="14" y2="21"/><line x1="17.5" y1="14" x2="17.5" y2="18"/></svg>証拠隠滅</button>
         <span class="wipe-sub" id="wipeInfo"></span>
@@ -875,7 +875,7 @@ const DEFAULTS = {
   counter: { show: true, total: 20, format: 'mon', tap: true, stopTimer: true, size: 8, x: 50, y: 25,
              eta: true, etaFmt: 'eta', paceMode: 'auto', paceMin: 5 },
   cam: { facing: 'environment', deviceId: '', fit: 'cover', zoom: 1, flipX: false, flipY: false },
-  ui: { hideGear: false, seenHint: false, hiddenGuides: [] },
+  ui: { hideGear: false, seenHint: false, hiddenGuides: [], wiped: false },
   live: { mic: true, pass: '', hname: '', nflash: true, nsound: true, gsnd: true, gsndMute: false },
   images: [],
   texts: []
@@ -1637,7 +1637,7 @@ $('#resetAll').addEventListener('click', () => {
 
 /* ---------- ガイド文（×で個別に、「証拠隠滅」でまとめて消す） ---------- */
 const guideEls = $$('[data-guide]');
-const hiddenGuides = () => new Set(S.ui.hiddenGuides);
+const hiddenGuides = () => new Set(S.ui.wiped ? guideEls.map(el => el.dataset.guide) : S.ui.hiddenGuides);   // 証拠隠滅のあとは、あとから増えたガイドも出さない
 function applyGuides() {
   const h = hiddenGuides();
   guideEls.forEach(el => { el.classList.toggle('hidden', h.has(el.dataset.guide)); el.classList.remove('vanish'); });
@@ -1674,11 +1674,11 @@ $('#wipeBtn').addEventListener('click', () => {
   if (!targets.length) return;
   const btn = $('#wipeBtn');
   btn.classList.remove('glitch'); void btn.offsetWidth; btn.classList.add('glitch');
-  hideGuides(targets.map(el => el.dataset.guide));
+  S.ui.wiped = true; hideGuides(targets.map(el => el.dataset.guide));
   vanish(targets, 70, applyGuides);
   toast(`ガイドを${targets.length}件 消しました`, 1800);
 });
-$('#unwipeBtn').addEventListener('click', () => { S.ui.hiddenGuides = []; save(); applyGuides(); });
+$('#unwipeBtn').addEventListener('click', () => { S.ui.hiddenGuides = []; S.ui.wiped = false; save(); applyGuides(); });
 
 
 /* ---------- このページから配信（WebRTC / PeerJS） ----------
