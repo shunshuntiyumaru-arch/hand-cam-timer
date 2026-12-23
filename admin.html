@@ -680,6 +680,7 @@ async function ledSync() {
 setInterval(() => { if (user && $('#vMain').offsetParent && !document.hidden && Date.now() - led.at > 600000) ledSync(); }, 15000);
 $('#ledBox').addEventListener('toggle', () => { if ($('#ledBox').open) { ledUI(); if (Date.now() - led.at > 60000) ledSync(); } });
 function ledUI() {
+  supCoins();
   const all = new Map(Object.entries(led.items).map(([id, v]) => [id, { id, ...v }]));
   led.wait.forEach((r, id) => { if (!all.has(id) || all.get(id).st !== 'del') all.set(id, { ...r, live: true }); });
   const list = [...all.values()].filter(r => ST[r.st]).sort((a, b) => b.at - a.at), sum = (l, st) => l.filter(r => r.st === st).reduce((s, r) => s + r.a, 0), cnt = (l, st) => l.filter(r => r.st === st).length;
@@ -716,6 +717,15 @@ async function supSweep(list, token) {
   supSwept += n; toast(`テスト用の応援を${supSwept}件消しました`, 4000);
   supSeen = null; feeds.supports.full = 0; await loadSupports(token);   // 一度に読むのは100件までなので、残りがないか読み直す
 }
+/* 配信者が配信画面のチェックでコインを渡した応援。リンクを受け取るのは管理サイトなので、カードは残し、コインを渡すボタンだけをなくす */
+const hostGave = id => (led.items[id] || {}).st === 'got';
+function supCoins() {
+  document.querySelectorAll('#supList .sup').forEach(el => {
+    const on = hostGave(el.dataset.id);
+    el.querySelector('.c').classList.toggle('hidden', !on); el.querySelector('.nocoin').classList.toggle('hidden', on);
+    el.querySelector('.got').textContent = on ? '受け取り済み（消す）' : '受け取り済み（コインを渡して消す）';
+  });
+}
 async function loadSupports(token) {
   const all = (await feed('supports', token)).map(([doc, d]) => Object.assign({}, d, { doc }));
   const list = all.filter(d => !TEST_LINKS.includes(d.link)), junk = all.filter(d => TEST_LINKS.includes(d.link));
@@ -725,8 +735,8 @@ async function loadSupports(token) {
   $('#sups').classList.toggle('hidden', !list.length);
   $('#supN').textContent = list.length ? `　${list.length}件` : '';
   list.forEach(d => {
-    const el = document.createElement('div'); el.className = 'sup' + (fresh.some(f => f.doc === d.doc) ? ' new' : '');
-    el.innerHTML = '<div class="h"><span class="a"></span><span class="n"></span><span class="meta t"></span></div><div class="m"></div><div class="r"><a target="_blank" rel="noopener noreferrer">PayPay のリンクを開く</a><button type="button" class="got">受け取り済み（コインを渡して消す）</button><button type="button" class="nocoin">コインなしで消す</button></div>';
+    const el = document.createElement('div'); el.className = 'sup' + (fresh.some(f => f.doc === d.doc) ? ' new' : ''); el.dataset.id = d.doc;
+    el.innerHTML = '<div class="h"><span class="a"></span><span class="n"></span><span class="meta t"></span></div><div class="m"></div><div class="meta c hidden">🪙 配信者がコインを渡しました</div><div class="r"><a target="_blank" rel="noopener noreferrer">PayPay のリンクを開く</a><button type="button" class="got">受け取り済み（コインを渡して消す）</button><button type="button" class="nocoin">コインなしで消す</button></div>';
     el.querySelector('.a').textContent = '¥' + num(d.amount); el.querySelector('.n').textContent = d.name;
     const t = new Date(d.at); el.querySelector('.t').textContent = `${d.host || ''} ${t.getMonth() + 1}/${t.getDate()} ${t.getHours()}:${String(t.getMinutes()).padStart(2, '0')}`;
     el.querySelector('.m').textContent = d.text || '';
@@ -735,6 +745,7 @@ async function loadSupports(token) {
       try { await fs('DELETE', '/documents/supports/' + d.doc, await user.getIdToken()); feeds.supports.docs.delete(d.doc); led.wait.delete(d.doc); ledPut(ledRec({ id: d.doc, name: d.name, amount: d.amount, text: d.text, at: d.at }, d.host, st), 1); el.remove(); supSeen.delete(d.doc); if (!box.children.length) $('#sups').classList.add('hidden'); } catch (_) { toast('消せませんでした'); }
     };
     el.querySelector('.got').addEventListener('click', () => {      // 配信者の端末に「受け取り済み」を伝える（コインを渡す）。つながっていなければ消さない
+      if (hostGave(d.doc)) { del('got'); return; }          // コインはもう渡っているので、つながっていなくても消せる
       const P = panels.get(d.liveId);
       if (!P || !P.send({ t: 'scgot', id: d.id, on: true })) { toast('配信のスマホにつながっていないので、コインを渡せません'); return; }
       del('got');

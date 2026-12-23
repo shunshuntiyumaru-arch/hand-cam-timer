@@ -60,7 +60,7 @@ async def main():
         await a.click("#scOpen"); await a.fill("#scAmount", "160"); await a.fill("#scLink", LINK); await a.click("#scSend")
         await host.evaluate("document.getElementById('gear').click()"); await host.click("#liveBtn")
         await wait_for(host, "document.querySelectorAll('#scList .scitem').length === 1", 8000)
-        check("host: row says coins given on receipt", "受け取るとコインを渡します" in await host.text_content("#scList .scitem"))
+        check("host: row says coins given on receipt", "まだ渡していません" in await host.text_content("#scList .scitem"))
         await a.wait_for_timeout(500)
         check("no coins before receipt", await a.evaluate(COIN) == "")
         await host.check("#scList .scitem input")

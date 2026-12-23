@@ -167,7 +167,7 @@ async def main():
 
         # 配信者の一覧：リンク付きで残る、合計、受け取り済み
         await host.evaluate("document.getElementById('gear').click()"); await host.click("#liveBtn")
-        check("host list shows no open-link button (the link goes to the admin page)", await host.evaluate("[...document.querySelectorAll('#scList .recv')].every(a => a.classList.contains('hidden') && !a.getAttribute('href'))"))
+        check("host list shows no open-link button (the link goes to the admin page)", await host.evaluate("!document.querySelector('#scList a')"))
         check("host keeps no link on the device", LINK not in (await host.evaluate("localStorage.getItem('hct-sc-v1')") or ""))
         check("host total", await host.text_content("#scTotal") == "合計 ¥500（1件）")
 

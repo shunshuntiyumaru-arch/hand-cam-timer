@@ -125,7 +125,7 @@ async def main():
 
         rec = json.loads(await h.evaluate("localStorage.getItem('hct-sc-v1')"))[0]
         check("host keeps no link locally", "link" not in rec and LINK not in await h.evaluate("localStorage.getItem('hct-sc-v1')"))
-        check("host list shows no open-link button", await h.evaluate("[...document.querySelectorAll('#scList .recv')].every(a => a.classList.contains('hidden'))"))
+        check("host list shows no open-link button", await h.evaluate("!document.querySelector('#scList a')"))
         check("telegram push has name and amount but NOT the link", len(tgs) == 1 and "たろう" in tgs[0]["text"] and "500" in tgs[0]["text"] and "paypay" not in tgs[0]["text"].lower(), tgs)
         check("push has name and amount but NOT the link", len(mails) == 1 and "たろう" in mails[0]["message"] and "500" in mails[0]["message"] and "paypay" not in json.dumps(mails[0]), mails)
 
@@ -180,6 +180,26 @@ async def main():
         await adm.evaluate("document.getElementById('ledBox').open = false"); await adm.reload(); await adm.wait_for_function("document.querySelectorAll('#lives .live.on').length === 1", timeout=25000); await adm.click("#ledBox summary"); await adm.wait_for_timeout(2000)
         check("the first device sees what the other one gathered", await adm.evaluate(LED) == want[:3], await adm.evaluate(LED))
         await adm.evaluate("document.getElementById('ledBox').open = false")
+
+        # 配信者がチェックでコインを渡す。リンクのカードは管理サイトに残り、コインの二重渡しも、合計からの漏れもない
+        GIVE = "() => [...document.querySelectorAll('#scList .scitem')].find(r => r.textContent.includes('500')).querySelector('input').click()"
+        coins = await v.evaluate("document.getElementById('coinN').textContent"); await h.evaluate(GIVE)
+        check("streamer's checkbox gives the coins", await wait_for(v, "document.getElementById('coinN').textContent === '1500'", 6000) and "コインを渡す" in await h.text_content("#scList") and coins == "1000", coins)
+        card = "#supList .sup"
+        check("admin card stays with its link, says coins are given", await wait_for(adm, "!document.querySelector('#supList .sup .c').classList.contains('hidden')", 6000) and await adm.evaluate("document.querySelector('#supList .sup a').href") == LINK and not await adm.is_visible(card + " .nocoin"))
+        await adm.wait_for_timeout(1500); await adm.click(card + " .got"); await adm.wait_for_timeout(1500)
+        check("admin clears it: no second payment, counted as received", await v.evaluate("document.getElementById('coinN').textContent") == "1500" and await adm.locator(card).count() == 0 and "受け取り済み ¥4,500（3件）" in await adm.text_content("#ledSum"), await adm.text_content("#ledSum"))
+        # リンクを送れなかったとき：配信者には見せず、あとで送り直す
+        off = lambda r: r.abort(); await h.route("**/documents/supports/**", off)
+        await v.click("#scOpen"); await v.wait_for_timeout(1700); await v.fill("#scName", "たろう"); await v.fill("#scAmount", "70"); await v.fill("#scText", ""); await v.fill("#scLink", LINK); await v.click("#scSend")
+        kept = await wait_for(h, "JSON.parse(localStorage.getItem('hct-sc-v1')).some(x => x.amount === 70 && x.link)", 30000)
+        seen = await h.evaluate("!!document.querySelector('#scList a')"); await h.unroute("**/documents/supports/**")
+        await h.reload(); sent = await wait_for(h, "JSON.parse(localStorage.getItem('hct-sc-v1')).every(x => !x.link)", 15000)
+        check("unsent link: hidden from the streamer, sent later by itself", kept and not seen and sent and any(d["fields"]["amount"]["integerValue"] == "70" for d in fs_call("GET", "supports").get("documents", [])), (kept, seen, sent))
+        h.once("dialog", lambda d: asyncio.ensure_future(d.accept()))
+        if not await h.evaluate("document.body.classList.contains('edit')"): await h.evaluate("document.getElementById('gear').click()")
+        await h.click("#liveBtn"); await h.click("#liveStart"); await wait_for(h, "document.getElementById('liveStatus').textContent === '配信中'", 40000)
+        await wait_for(v, "document.body.classList.contains('synced')", 40000); await v.wait_for_timeout(1500); tgs.clear(); mails.clear()
 
         # 通知の設定をしていない別の端末（パソコンなど）で管理サイトを開いても、配信者の端末に伝わっている設定を消さない
         CFG = "JSON.parse(localStorage.getItem('hct-push-v1') || '{}')"
