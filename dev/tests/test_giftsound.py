@@ -118,6 +118,10 @@ async def main():
         most = {k: max(sum(1 for y in x if y["at"] <= z["at"] < y["at"] + y["sec"]) for z in x) if x else 0 for k, x in r.items()}
         check("rapid gifts: at most 4 sounds overlap", all(2 <= n <= 4 for n in most.values()), most)
         await a.tap("#giftClose"); await h.wait_for_timeout(3000)
+        await h.check("#chkGsndMe"); await clear(); await give(); r = await played()
+        check("muted for the host only: viewers hear it, host hears nothing (no chime either)", len(r["host"]) == 0 and len(r["sender"]) == 1 and len(r["other viewer"]) == 1, {k: len(x) for k, x in r.items()})
+        check("mute choice is saved", await h.evaluate("Object.values(localStorage).some(v => v.includes('\"gsndMute\":true'))"))
+        await h.uncheck("#chkGsndMe")
         await h.uncheck("#chkGsnd"); await h.wait_for_timeout(500); await clear(); await give(); r = await played()
         check("off: viewers silent, host falls back to the normal chime", len(r["sender"]) == 0 and len(r["other viewer"]) == 0 and len(r["host"]) == 2 and r["host"][0]["k"] == "osc", {k: len(x) for k, x in r.items()})
         await clear(); await h.click("#gsndTry"); await h.wait_for_timeout(500)

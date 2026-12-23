@@ -755,6 +755,7 @@ p[data-guide],li[data-guide]{position:relative;padding-right:30px}
       </details>
       <details class="postbox" id="gsndBox"><summary>🎁 ギフトの音</summary>
         <label class="chk"><input type="checkbox" id="chkGsnd">ギフトが届いたら、配信者と視聴者の全員に音を鳴らす</label>
+        <label class="chk"><input type="checkbox" id="chkGsndMe">自分（配信者）の端末では鳴らさない</label>
         <p class="note">動画か音源を選ぶと、その音に変わります（動画は音だけを使います）。10秒までは全部流れ、最後の0.5秒ほどは小さくなって消えます。選んだ音は視聴者のスマホにも送られるので、使ってよいものを選んでください。</p>
         <p class="note" id="gsndName"></p>
         <div class="row"><button type="button" id="gsndPick">動画・音源を選ぶ</button><button type="button" id="gsndTry">試し聞き</button><button type="button" class="hidden" id="gsndReset">最初の音に戻す</button></div>
@@ -875,7 +876,7 @@ const DEFAULTS = {
              eta: true, etaFmt: 'eta', paceMode: 'auto', paceMin: 5 },
   cam: { facing: 'environment', deviceId: '', fit: 'cover', zoom: 1, flipX: false, flipY: false },
   ui: { hideGear: false, seenHint: false, hiddenGuides: [] },
-  live: { mic: true, pass: '', hname: '', nflash: true, nsound: true, gsnd: true },
+  live: { mic: true, pass: '', hname: '', nflash: true, nsound: true, gsnd: true, gsndMute: false },
   images: [],
   texts: []
 };
@@ -1795,7 +1796,7 @@ function liveUI(state, text) {
   $('#chkMicMute').checked = !!(live.mic && !live.mic.enabled);
   $('#micMuteRow').classList.toggle('hidden', !live.mic);
   micState();
-  $('#chkGsnd').checked = S.live.gsnd !== false;
+  gsndChk();
   $('#chkMic').checked = S.live.mic; $('#chkMic').disabled = state !== 'off';
   $('#chkNFlash').checked = S.live.nflash !== false; $('#chkNSound').checked = S.live.nsound !== false;
   if (document.activeElement !== $('#inLivePass')) $('#inLivePass').value = S.live.pass;
@@ -3685,7 +3686,7 @@ async function gsndAdm(a, m) {
 }
 function gsndPlay(id, force) {
   if (TILE || POST) return;
-  if (!force && !(WATCH ? gsnd.on : S.live.gsnd !== false)) return;
+  if (!force && !(WATCH ? gsnd.on : S.live.gsnd !== false && !S.live.gsndMute)) return;
   if (!alertAc || alertAc.state !== 'running' || gsnd.live >= 4) return;   // まだ画面に触れていなければ鳴らさない（あとでまとめて鳴るのを防ぐ）。連打で重なるのは4つまで
   try {
     const t0 = alertAc.currentTime, out = alertAc.createGain(); out.connect(alertAc.destination);
@@ -3707,9 +3708,13 @@ function gsndPlay(id, force) {
     gsnd.live++; end.onended = () => { gsnd.live--; out.disconnect(); };
   } catch (_) {}
 }
+function gsndChk() {                                    // 「鳴らさない」は、全員に鳴らすときだけ選べる
+  const on = S.live.gsnd !== false;
+  $('#chkGsnd').checked = on; $('#chkGsndMe').checked = !!S.live.gsndMute; $('#chkGsndMe').disabled = !on;
+}
 function gsndUI() {
   const own = GIFTS.filter(g => gsndOf(g.id)).map(g => g.e).join('');
-  $('#chkGsnd').checked = S.live.gsnd !== false;
+  gsndChk();
   $('#gsndName').textContent = 'いまの音：' + (gsnd.wav ? gsnd.name : (gsnd.std.all || {}).name || '最初の音（きらきら）') + (own ? `　（${own} は別の音）` : '');
   $('#gsndReset').classList.toggle('hidden', !gsnd.wav);
 }
@@ -3723,9 +3728,10 @@ if (!WATCH && !POST) {
     await gsndStdLoad();
   })();
   $('#chkGsnd').addEventListener('change', e => {
-    S.live.gsnd = e.target.checked; save();
+    S.live.gsnd = e.target.checked; save(); gsndChk();
     if (S.live.gsnd) gsndChanged(['base', ...GIFTS.map(g => g.id).filter(gsndOf)]); else liveBroadcast(gsndMsg());
   });
+  $('#chkGsndMe').addEventListener('change', e => { S.live.gsndMute = e.target.checked; save(); });
   $('#gsndPick').addEventListener('click', () => $('#gsndIn').click());
   $('#gsndTry').addEventListener('click', () => { alertCtx(); setTimeout(() => gsndPlay('base', true), 60); });
   $('#gsndIn').addEventListener('change', async e => {
