@@ -69,9 +69,11 @@ async def main():
         again = "() => { __off += 4 * 3600e3; __long.splice(0).forEach(f => f()); }"
         await base.evaluate(again); await asyncio.sleep(1.5); await a.reload()
         check("a live whose entry was lost comes back by itself", regs() == ["ふつう"] and await until(a, lambda v: v["main"] == {"ふつう": ON}, 20), (regs(), await a.evaluate(VIEW)))
-        await base.evaluate(again); await asyncio.sleep(1.5); two = regs(); t = time.time()
-        while time.time() - t < 20 and regs() != ["ふつう"]: await asyncio.sleep(.5)
-        v = await a.evaluate(VIEW); check("registering again leaves one row and one entry", two == ["ふつう"] * 2 and regs() == ["ふつう"] and v["main"] == {"ふつう": ON} and await a.locator(".live").count() == 1, (two, regs(), v))
+        ids = lambda: [d["name"] for d in fs_call("GET", "lives").get("documents", [])]
+        old = ids(); await base.evaluate(again); t = time.time()   # 管理サイトがすぐ片付けることもあるので、2件そろう瞬間は待たず、番号が入れ替わったかを見る
+        while time.time() - t < 20 and (len(ids()) != 1 or ids() == old): await asyncio.sleep(.5)
+        new = ids()
+        v = await a.evaluate(VIEW); check("registering again leaves one row and one entry", len(old) == len(new) == 1 and new != old and regs() == ["ふつう"] and v["main"] == {"ふつう": ON} and await a.locator(".live").count() == 1, (old, new, regs(), v))
         check("no page errors", not errs, errs)
         await b.close()
     proc and proc.terminate(); eproc and eproc.terminate()
