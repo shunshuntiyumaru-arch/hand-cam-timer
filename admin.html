@@ -678,10 +678,27 @@ async function ledSync() {
     }
     led.err = '';
   } catch (e) { led.err = e.status === 403 ? 'いまは、この端末にだけ残っています。ほかの端末でも見られるようにするには、Firestore のルールを新しいものに貼り直してください。' : e.status === 429 ? QUOTA + 'この端末には残っています。' : 'いまは保存先につながりません。この端末には残っています。'; }
-  led.busy = false; led.at = Date.now(); ledSave(); ledUI();
+  led.busy = false; led.at = Date.now(); ledSave(); ledUI(); ledRescue();
 }
 setInterval(() => { if (user && $('#vMain').offsetParent && !document.hidden && Date.now() - led.at > 600000) ledSync(); }, 15000);
 $('#ledBox').addEventListener('toggle', () => { if ($('#ledBox').open) { ledUI(); if (Date.now() - led.at > 60000) ledSync(); } });
+/* 消した応援のリンクを取り戻す：Firestore は、消してから約1時間は、過去の時点の内容を読める（ポイントインタイム リカバリがオンなら7日）。
+   リンクのない新しい記録について、1件につき1回だけ試す */
+const ledTried = new Set();
+async function ledRescue() {
+  const now = Date.now();
+  for (const [id, v] of Object.entries(led.items)) {
+    if (v.l || v.st === 'del' || now - v.at > 6.5 * 86400e3 || ledTried.has(id) || led.wait.has(id)) continue; ledTried.add(id);
+    for (const t of [Math.max(Date.now() - 59 * 60e3, v.at + 20e3), Math.ceil((v.at + 60e3) / 60e3) * 60e3]) {
+      if (t > Date.now()) continue;
+      try {
+        const d = await fs('GET', '/documents/supports/' + id + '?readTime=' + encodeURIComponent(new Date(t).toISOString()), await user.getIdToken());
+        const l = d && (fsDec({ mapValue: { fields: d.fields || {} } }) || {}).link;
+        if (PAYPAY.test(l) && led.items[id] && led.items[id].st !== 'del') { ledPut({ ...led.items[id], id, l }, 1); toast(`${v.n} さんの PayPay のリンクを取り戻しました`, 5000); break; }
+      } catch (_) {}
+    }
+  }
+}
 function ledUI() {
   supCoins();
   const all = new Map(Object.entries(led.items).map(([id, v]) => [id, { id, ...v }]));

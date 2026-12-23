@@ -185,6 +185,20 @@ async def main():
         check("link survives check changes, other devices and reloads; none where it was never kept", await adm.evaluate(PP) == [LINK, LINK, ""] and l2pp == [LINK, LINK, ""], (await adm.evaluate(PP), l2pp))
         await adm.evaluate("document.getElementById('ledBox').open = false")
 
+        # 前の管理サイトでカードを消してリンクがなくなった応援：消してから1時間以内なら、過去の時点から取り戻す
+        asked = []
+        async def past(r):
+            asked.append(r.request.url)
+            if "/supports/gone01" in r.request.url and len(asked) == 1: await r.fulfill(status=200, content_type="application/json", body=json.dumps({"name": "x", "fields": {"link": {"stringValue": LINK}}}))
+            else: await r.fulfill(status=404, content_type="application/json", body="{}")
+        await adm.route("**/documents/supports/*?readTime=*", past)
+        await adm.evaluate("""() => { const k = 'hct-ledger-v1', j = JSON.parse(localStorage.getItem(k)); j.items.gone01 = { n: 'きえた', a: 5, x: '', h: 'A', at: Date.now() - 2 * 3600e3, st: 'got' }; j.dirty.gone01 = 1; localStorage.setItem(k, JSON.stringify(j)); }""")
+        await adm.reload(); back = await wait_for(adm, f"((JSON.parse(localStorage.getItem('hct-ledger-v1')).items.gone01 || {{}}).l) === '{LINK}'", 25000)
+        await adm.wait_for_timeout(2500); await adm.click("#ledBox summary"); await adm.wait_for_timeout(300)
+        check("a deleted link is brought back from the recent past", back and "readTime=" in asked[0] and await adm.evaluate("[...document.querySelectorAll('#ledList .led')].find(e => e.textContent.includes('きえた')).querySelector('.pp').href") == LINK, asked)
+        await adm.locator('.led:has(.n:text-is("きえた")) .rm').click(); await adm.unroute("**/documents/supports/*?readTime=*")
+        await adm.evaluate("document.getElementById('ledBox').open = false"); await adm.wait_for_function("document.querySelectorAll('#lives .live.on').length === 1", timeout=25000)
+
         # 配信者がチェックでコインを渡す。リンクのカードは管理サイトに残り、コインの二重渡しも、合計からの漏れもない
         GIVE = "() => [...document.querySelectorAll('#scList .scitem')].find(r => r.textContent.includes('500')).querySelector('input').click()"
         coins = await v.evaluate("document.getElementById('coinN').textContent"); await h.evaluate(GIVE)
