@@ -15,7 +15,7 @@ iPhoneのSafariでこのページを開き、LINEの「画面シェア」で流�
 - main への反映（公開）はユーザーの許可を待たなくてよい（2026-12-21 にユーザーが許可）。最後の全体テストが通ったら作業ブランチと main に push し、反映したことをあとで伝える。push のあと、GitHub の「pages build and deployment」が成功したかまで確かめる（2026-12-22 に GitHub の一時的な障害で1回失敗し、次の push まで公開されていなかった）
 - テスト（`dev/tests`）は、変更した部分に関係するものだけを1回実行する。全体のテストは、最後（push の前）に1回だけ
   - 起動：リポジトリ直下で `python3 -m http.server 8765`
-  - 実行：`python3 dev/tests/test_page.py` / `test_eta.py` / `test_tap.py` / `test_guides.py` / `test_zoom.py` / `test_text.py` / `test_live.py` / `test_chat.py` / `test_audio.py` / `test_viewer_msg.py` / `test_dup.py` / `test_reconnect.py` / `test_remember.py` / `test_notes.py` / `test_gift.py` / `test_pip.py` / `test_orient.py` / `test_watchers.py` / `test_keyboard.py` / `test_likes.py` / `test_post.py` / `test_admin.py` / `test_calendar.py` / `test_syslog.py` / `test_support.py` / `test_ice.py` / `test_room.py` / `test_roompass.py` / `test_caption.py` / `test_giftsound.py` / `test_giftsound_admin.py` / `test_caption_admin.py` / `test_lives.py`（Playwright と Chrome の仮カメラを使う）
+  - 実行：`python3 dev/tests/test_page.py` / `test_eta.py` / `test_tap.py` / `test_guides.py` / `test_zoom.py` / `test_text.py` / `test_live.py` / `test_chat.py` / `test_audio.py` / `test_viewer_msg.py` / `test_dup.py` / `test_reconnect.py` / `test_remember.py` / `test_notes.py` / `test_gift.py` / `test_pip.py` / `test_orient.py` / `test_watchers.py` / `test_keyboard.py` / `test_likes.py` / `test_post.py` / `test_admin.py` / `test_calendar.py` / `test_syslog.py` / `test_support.py` / `test_ice.py` / `test_room.py` / `test_roompass.py` / `test_caption.py` / `test_giftsound.py` / `test_giftsound_admin.py` / `test_caption_admin.py` / `test_lives.py` / `test_layout.py`（Playwright と Chrome の仮カメラを使う）
 - 頼まれていないベンチマーク、新旧の比較、通ったテストの再実行はしない。ただし、不具合の修正では、直す前に失敗して直した後に通ることを確かめてよい。テストが通ったあとにコードを変えたら、関係するテストはもう一度実行する
 - 再現しにくいバグや、データ移行のような危険な変更は、必要なだけ確認してよい（上の2つより優先）
 - 頼まれたことだけをやる。ほかに直した方がいい点を見つけたら、手を付けずに最後に列挙する
@@ -94,7 +94,7 @@ iPhoneのSafariでこのページを開き、LINEの「画面シェア」で流�
   - 実機（iPhone の Safari）で「小さい画面にできませんでした」と出た報告あり。先に `play()` を待っていたので、タップの扱いが切れて断られた可能性がある。タップ直後に呼び、iPhone では `webkitSetPresentationMode` を先に使うよう修正（2026-12-21）。直ったかは未確認。iPhone がカメラ映像（MediaStream）を小さい画面に出せない可能性もある
   - ページから離れたら自動で小さい画面にする（2026-12-21）：`autoPictureInPicture` と `autopictureinpicture` 属性に加えて、離れた瞬間（visibilitychange の hidden・pagehide）にこちらからも頼む。iPhone ではタップの直後でないと断られる可能性が高く、効くかは未確認。iPhone の「設定 → 一般 → ピクチャ・イン・ピクチャ → 自動的に開始」がオンである必要がある。`test_pip.py` は頼んだかどうかだけを確かめる
 - 2026-12-21：コメントを消さずに残す。左下の欄に60件まで残り、視聴者は指でさかのぼれる（いちばん下を見ているときだけ新しいものに合わせて下がる）。あとから入った視聴者にも、配信者がこれまでのコメント（60件まで、応援を含む。大きな表示はしない）を送る（`chatlog`）
-  - 「コメントを非表示」ボタン：視聴者は左上（人数の下）、配信者は配信中の画面の左上（LIVE の下）。この端末だけの設定で、ほかの人の画面は変わらない（localStorage `hct-chathide-v1`）。隠している間に届いた数を赤い数字で出す
+  - 「コメントを非表示」ボタン：視聴者は左上（人数の下）、配信者は配信中の画面のコメント欄のすぐ下（2026-12-24 に左上から移動）。この端末だけの設定で、ほかの人の画面は変わらない（localStorage `hct-chathide-v1`）。隠している間に届いた数を赤い数字で出す
   - コメント欄・コメント・応援のカードを透明に近づけた（応援の色は `color-mix` で半透明。古いブラウザでは不透明のまま）
   - 配信者がページを読み込み直してもコメントが消えない（2026-12-21）：コメントと応援（60件まで）を端末に残し（localStorage `hct-chatlog-v1` {id, at, list}）、同じ視聴用リンクで6時間以内なら、読み込み直したあとに左下の欄へ戻す（応援の大きな表示は出さない）。あとから入った視聴者にも届く。ほかに、ハートの合計・コイン・応援の一覧・ノートは前から残る。ギフトの演出は一時のものなので残さない
   - `test_chat.py` で確認、実機は未確認
@@ -202,6 +202,15 @@ iPhoneのSafariでこのページを開き、LINEの「画面シェア」で流�
 - 2026-12-23：配信画面の「🎁 ギフトの音」に「自分（配信者）の端末では鳴らさない」を追加（設定 `live.gsndMute`、初期はオフ）。視聴者には鳴る。オンのとき、配信者側はギフトで「ピロン」も鳴らさない（画面の知らせは出る）。`test_giftsound.py` で確認、実機は未確認
 - 2026-12-23：「証拠隠滅」で、設定画面の説明文がすべて消えるようにした（残っていたギフトの音・ホーム画面から開いたときの赤い案内・みんなで勉強（β）・ラベル内の補足2つに `data-guide` をつけた）。一度押すと `ui.wiped` が残り、あとから追加したガイドも出ない（「元に戻す」で戻る）。説明文を足すときは必ず `data-guide` をつける（`test_guides.py` が漏れを見つける）。消えないもの：状態やエラーの表示、視聴者の画面の説明（ギフト・応援）
 - 2026-12-23：管理サイトの「📒 もらった応援の一覧」に「PayPay のリンクを開く」を追加（ユーザーの希望。コインを渡してカードが消えたあとでも開ける）。リンクは、カードを消すときに一覧の記録（`l`）へ残す（端末の localStorage と、管理者だけが読める Firestore の `ledger`。ルールの変更は不要）。一覧から消すとリンクも消える。この変更より前にカードを消した分は、消してから約1時間以内なら、管理サイトを開くと Firestore の過去の時点の内容（`readTime`）から自動で取り戻す（`ledRescue`。本番で効くかは未確認）。`test_support.py` で確認、実機は未確認
+- 2026-12-24：全部の画面（配信・視聴・ノートを送る・管理サイト）を、iPhone の縦横・iPad・PC の14の大きさで見直し、見切れと重なりを直した
+  - 視聴者の待ち画面（案内＋配信予定）が小さい画面・横向きで上下とも切れて、スクロールもできなかった → スクロールできるようにした
+  - 配信者の画面で、設定を開いている間にコメントがたまると、閉じたあと古いコメントのまま動かず、新しいコメントが見えなかった → いつもいちばん下に合わせる（`chatStick`。欄の大きさが変わったときも合わせ直す）
+  - 配信者の「コメントを非表示」を、左上（タイマーにかぶっていた）からコメント欄のすぐ下へ移した。配信者がコメントを打っている間は隠れる
+  - 視聴者の横向きで、コメントが左上のボタンに重なっていた → ボタンを2段に収めた。小さい iPhone でコメントが「勉強の軌跡W」に重なっていたのも直した
+  - PayPay の応援の画面で、低い画面だと「やめる／送る」が下に隠れていた → いつも下に見えるようにした
+  - 隠れているはずのお知らせカードが画面の上に少し見えていた → 完全に隠す。説明つきのチェック欄の文字がつぶれていた・レンズの選択肢が切れていたのも直した
+  - PC の視聴者が、入力欄に触れたまま窓の幅を変えると映像の枠が合わなかった → 合わせる（スマホはキーボードのため今までどおり動かさない）
+  - `test_layout.py` で確認（Chrome）。WebKitGTK（Safari に近いエンジン）でも4つの画面の表示を見たが、配信そのものは動かせない。**実機の iPhone は未確認**
 ## まだ確認できていないこと（実機テストが必要）
 - iPhoneのSafariでカメラを使いながら、LINEの画面シェアをする組み合わせ。LINEが裏に回ったときにSafariがカメラを使えるか、通話の音声に影響しないか
 - 実機でのタップ修正の効き具合

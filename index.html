@@ -60,6 +60,12 @@ body:not(.edit) .textov.empty{display:none}
 .imgov img{display:block;width:100%;height:auto;pointer-events:none;-webkit-user-drag:none}
 #camMsg{position:absolute;inset:0;z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:center;
   gap:16px;padding:24px;text-align:center;background:#111;font-size:15px;line-height:1.6}
+/* 案内が画面より長いときは、上下が切れないようにスクロールできる（入りきるときは真ん中） */
+body.viewer #camMsg{justify-content:flex-start;overflow-y:auto;touch-action:pan-y;overscroll-behavior:contain;gap:0;
+  padding:calc(16px + env(safe-area-inset-top)) calc(24px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) calc(24px + env(safe-area-inset-left))}
+body.viewer #camMsg::before,body.viewer #camMsg::after{content:"";margin:auto}
+body.viewer #camMsg>*{flex:none;max-width:100%}
+body.viewer #camMsg>*+*{margin-top:16px}
 #watchPass{width:min(280px,80vw);font:inherit;font-size:17px;text-align:center;padding:12px;border-radius:12px;border:1px solid #4a4e5c;background:#2b2e38;color:#fff;-webkit-user-select:text;user-select:text}
 #watchHelp{margin-top:18px;font-size:13px;line-height:1.6;color:#aab;max-width:300px;text-align:center}
 #camMsg #watchRepass{display:block;margin:10px auto 0;background:none;border:1px solid #556;color:#dde;font-size:14px;font-weight:400;padding:8px 16px}
@@ -134,7 +140,7 @@ body.viewer #camMsg{position:fixed}                 /* 待っている間の案�
 #schedList li.next .when{color:var(--accent)}
 #schedList li.none{color:#99a;font-size:14px}
 #chat{position:fixed;left:calc(10px + env(safe-area-inset-left));bottom:calc(80px + env(safe-area-inset-bottom));z-index:30;
-  width:min(72vw,360px);display:flex;flex-direction:column;gap:6px;pointer-events:none;
+  width:min(72vw,360px,100vw - 112px);display:flex;flex-direction:column;gap:6px;pointer-events:none;
   max-height:34vh;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;padding-top:22px;
   -webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 26px);mask-image:linear-gradient(to bottom,transparent 0,#000 26px)}
 #chat::-webkit-scrollbar{display:none}
@@ -158,7 +164,7 @@ body.viewer.chaton.capon #capBtn{display:block}
   align-items:center;gap:6px;padding:7px 12px;border-radius:999px;border:1px solid rgba(255,255,255,.22);background:rgba(0,0,0,.55);color:#fff;
   font:inherit;font-size:12px;font-weight:700;white-space:nowrap;width:max-content}
 body.viewer.chaton #chatHide{display:flex}
-body.onair:not(.viewer):not(.edit) #chatHide{display:flex;top:calc(44px + env(safe-area-inset-top))}
+body.onair:not(.viewer):not(.edit):not(.hostchat) #chatHide{display:flex;top:auto;bottom:calc(40px + env(safe-area-inset-bottom))}   /* 配信者はコメント欄のすぐ下（上だとタイマーにかぶる） */
 #chatHide .cnt{background:#ff3b5c;border-radius:999px;padding:0 6px;font-size:11px;line-height:17px}
 #chatHide .cnt:empty{display:none}
 body.edit #chat{display:none}
@@ -200,11 +206,12 @@ body.edit #chat{display:none}
 #scSheet{position:fixed;inset:0;z-index:65;display:flex;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.45)}
 #scSheet .sheet{width:100%;max-width:480px;max-height:88dvh;overflow-y:auto;background:rgba(22,24,30,.97);border-radius:18px 18px 0 0;
   padding:16px 16px calc(16px + env(safe-area-inset-bottom))}
+#scSheet .row{position:sticky;bottom:calc(-16px - env(safe-area-inset-bottom));margin:10px -16px calc(-16px - env(safe-area-inset-bottom));
+  padding:8px 16px calc(12px + env(safe-area-inset-bottom));background:rgb(22,24,30)}   /* 画面が低くても「送る」がいつも見える */
 #scSheet .sh{font-size:16px;font-weight:700;margin-bottom:2px}
 #scSheet input{display:block;width:100%;margin-top:6px;font-family:inherit;font-size:16px;color:#fff;background:#2b2e38;
   border:1px solid #4a4e5c;border-radius:8px;padding:8px;-webkit-user-select:text;user-select:text}
 #scSheet button{font:inherit;font-size:15px;color:#fff;background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.18);border-radius:10px;padding:11px 12px}
-#scSheet button.primary{background:var(--accent);color:#001018;border-color:transparent;font-weight:700}
 #scSheet .chatmsg.prev{display:block;align-self:stretch;width:100%;margin:12px 0 4px;animation:none}
 #scSheet .chatmsg.prev .b:empty{display:none}
 .sctotal{display:flex;align-items:center;gap:8px;font-size:14px;color:#ccd;margin:4px 0}
@@ -235,8 +242,8 @@ body.edit:not(.viewer) #chatBar{display:none!important}
 /* ===== 配信者：視聴者からコメントが来たら大きく知らせる ===== */
 #hostAlert{position:fixed;left:50%;top:calc(14px + env(safe-area-inset-top));z-index:82;width:min(92vw,520px);transform:translate(-50%,-140%);
   display:flex;align-items:center;gap:12px;padding:14px 16px;border-radius:20px;background:linear-gradient(135deg,#ffcc00,#ff6a00);color:#1a0d00;
-  box-shadow:0 10px 40px rgba(0,0,0,.45),0 0 0 4px rgba(255,255,255,.9);pointer-events:none;transition:transform .35s cubic-bezier(.2,1.3,.4,1)}
-#hostAlert.in{transform:translate(-50%,0);animation:alertshake .5s ease-in-out .35s 2}
+  box-shadow:0 10px 40px rgba(0,0,0,.45),0 0 0 4px rgba(255,255,255,.9);pointer-events:none;visibility:hidden;transition:transform .35s cubic-bezier(.2,1.3,.4,1),visibility 0s .35s}
+#hostAlert.in{visibility:visible;transition:transform .35s cubic-bezier(.2,1.3,.4,1);transform:translate(-50%,0);animation:alertshake .5s ease-in-out .35s 2}
 #hostAlert .ic{font-size:38px;line-height:1;flex:none}
 #hostAlert .tx{display:flex;flex-direction:column;min-width:0}
 #hostAlert .nm{font-size:15px;font-weight:900;opacity:.85}
@@ -297,6 +304,10 @@ body.onair:not(.viewer):not(.edit) #liveBadge{pointer-events:auto;cursor:pointer
   font:inherit;font-size:12px;font-weight:700}
 body.viewer.chaton #watchers{display:flex}
 body.viewer #chatHide{top:calc(46px + env(safe-area-inset-top))}
+@media (orientation:landscape) and (max-height:540px){   /* 低い横画面では、左上のボタンを2段に収める（3段だとコメントと重なる） */
+  body.viewer #chatHide{top:calc(10px + env(safe-area-inset-top));left:calc(92px + env(safe-area-inset-left))}
+  #capBtn{top:calc(46px + env(safe-area-inset-top))}
+}
 #watchList{position:fixed;left:calc(10px + env(safe-area-inset-left));top:calc(46px + env(safe-area-inset-top));z-index:46;min-width:170px;max-width:70vw;
   padding:10px 12px;border-radius:14px;background:rgba(18,20,26,.94);border:1px solid rgba(255,255,255,.15);font-size:13px;line-height:1.7;box-shadow:0 8px 24px rgba(0,0,0,.4)}
 #watchList .wh{font-size:11px;color:#99a;letter-spacing:.08em;margin-bottom:2px}
@@ -469,7 +480,7 @@ input[type=color]{width:100%;height:40px;border:1px solid #4a4e5c;border-radius:
 .pbody .imgrow .acts button{flex:1;padding:8px;font-size:14px}
 .bignum{display:flex;align-items:center;gap:10px;margin:6px 0 4px}
 .pbody .bignum button{flex:none;width:64px;padding:12px 0;font-size:18px;font-weight:700}
-.bignum .now{flex:1;text-align:center;font-size:20px;font-weight:700}
+.bignum .now{word-break:keep-all;flex:1;text-align:center;font-size:20px;font-weight:700}
 .field input[type=number]{display:block;width:100%;margin-top:6px}
 .pane h3{font-size:15px;margin:6px 0 6px}
 .pane ol{padding-left:1.3em;margin:6px 0 12px;font-size:14px;line-height:1.7;color:#dde}
@@ -716,7 +727,7 @@ p[data-guide],li[data-guide]{position:relative;padding-right:30px}
       </label>
       <label class="field">コメントで使う名前<input type="text" id="inHostName" maxlength="20" autocomplete="off" placeholder="例：はると"></label>
       <label class="chk"><input type="checkbox" id="chkNFlash">コメントが来たら大きく知らせる</label>
-      <label class="chk"><input type="checkbox" id="chkNSound">音でも知らせる<span class="gi" data-guide="nsound-mic">（声を届けているときは、配信にも少し入ります）</span></label>
+      <label class="chk"><input type="checkbox" id="chkNSound"><span>音でも知らせる<span class="gi" data-guide="nsound-mic">（声を届けているときは、配信にも少し入ります）</span></span></label>
       <label class="chk"><input type="checkbox" id="chkMic">音声</label>
       <p class="note" data-guide="cap-note">字幕を作っている間は、声を文字にするために、マイクの音がブラウザの会社（iPhone なら Apple）に送られることがあります。</p>
       <p class="note hidden" id="capState" role="status"></p>
@@ -798,7 +809,7 @@ p[data-guide],li[data-guide]{position:relative;padding-right:30px}
       </div>
       <label class="field">ズーム<output id="oZoom"></output><input type="range" id="rZoom" min="1" max="4" step="0.05"></label>
       <label class="chk"><input type="checkbox" id="chkFlipX">左右反転</label>
-      <label class="chk"><input type="checkbox" id="chkFlipY">上下反転<span class="gi" data-guide="flip180">（左右反転と両方オンで180°回転）</span></label>
+      <label class="chk"><input type="checkbox" id="chkFlipY"><span>上下反転<span class="gi" data-guide="flip180">（左右反転と両方オンで180°回転）</span></span></label>
       <div class="row"><button type="button" id="camRestart">カメラを再起動</button></div>
       <p class="note" id="camInfo"></p>
     </section>
@@ -819,7 +830,7 @@ p[data-guide],li[data-guide]{position:relative;padding-right:30px}
         <li data-guide="tip-home">Safariの共有ボタン →「ホーム画面に追加」から開くと、アドレスバーなしの全画面で使えます</li>
         <li data-guide="tip-pos">位置は画面に対する割合で保存されるので、縦向き・横向きのどちらで配信するか決めてから配置してください</li>
       </ul>
-      <label class="chk"><input type="checkbox" id="chkHideGear">配信中は右下の設定ボタンも隠す<span class="gi" data-guide="hidegear">（長押しで設定を開く）</span></label>
+      <label class="chk"><input type="checkbox" id="chkHideGear"><span>配信中は右下の設定ボタンも隠す<span class="gi" data-guide="hidegear">（長押しで設定を開く）</span></span></label>
       <div class="wipe">
         <button type="button" id="wipeBtn"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="3" width="16" height="8" rx="1.5"/><line x1="2" y1="11" x2="22" y2="11"/><line x1="7" y1="14" x2="7" y2="21"/><line x1="10.5" y1="14" x2="10.5" y2="19"/><line x1="14" y1="14" x2="14" y2="21"/><line x1="17.5" y1="14" x2="17.5" y2="18"/></svg>証拠隠滅</button>
         <span class="wipe-sub" id="wipeInfo"></span>
@@ -1059,14 +1070,15 @@ if (window.visualViewport) visualViewport.addEventListener('resize', refit);
 window.addEventListener('orientationchange', refit);
 if (WATCH) setInterval(viewerFit, 1500);                 // 取りこぼしても、すぐに真ん中へ戻す
 /* 視聴者：配信者の画面と同じ縦横の比率の枠に、映像・タイマー・問題数などを描く（縦か横かは配信者が決める） */
-let viewerView = null;
+let viewerView = null, fitW = 0;
 function viewerFit() {
   const st = stage.style;
   if (!viewerView || !document.body.classList.contains('synced')) {
     ['left', 'top', 'width', 'height', 'inset'].forEach(k => st.removeProperty(k)); st.removeProperty('--u'); return;
   }
-  if (typing() && stage.style.width) return;           // キーボードが出ている間は動かさない
   const ar = viewerView.w / viewerView.h, W = vpW(), H = vpH();
+  if (typing() && stage.style.width && (W === fitW || matchMedia('(pointer:coarse)').matches)) return;   // キーボードが出ている間は動かさない（PC で窓の幅を変えたときは合わせる）
+  fitW = W;
   let w = W, h = W / ar; if (h > H) { h = H; w = H * ar; }
   st.inset = 'auto'; st.left = Math.round((W - w) / 2) + 'px'; st.top = Math.round((H - h) / 2) + 'px';
   st.width = Math.round(w) + 'px'; st.height = Math.round(h) + 'px';
@@ -1493,7 +1505,7 @@ async function listDevices() {
     const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
     const sel = $('#selDevice'); const cur = S.cam.deviceId;
     sel.textContent = '';
-    const o0 = document.createElement('option'); o0.value = ''; o0.textContent = '自動（外カメラ／内カメラに合わせる）'; sel.appendChild(o0);
+    const o0 = document.createElement('option'); o0.value = ''; o0.textContent = '自動（外／内に合わせる）'; sel.appendChild(o0);
     devs.forEach((d, i) => {
       const o = document.createElement('option'); o.value = d.deviceId; o.textContent = d.label || ('カメラ ' + (i + 1)); sel.appendChild(o);
     });
@@ -2524,10 +2536,17 @@ function scColors(el, a) { const t = scTier(a); el.style.setProperty('--sc-h', t
 /* 画面に出す（配信者・視聴者共通） */
 const chatSeen = new Set();
 let chatUnread = 0;
+/* いちばん下を見ているか。設定を開いている間などで欄が隠れていても、出てきたときに下へ合わせ直す（配信者は指でさかのぼれないので、いつも下） */
+let chatStick = true;
+(() => {
+  const box = $('#chat');
+  box.addEventListener('scroll', () => { if (box.clientHeight) chatStick = !WATCH || box.scrollHeight - box.scrollTop - box.clientHeight < 40; }, { passive: true });
+  if (window.ResizeObserver) new ResizeObserver(() => { if (chatStick && box.clientHeight) box.scrollTop = box.scrollHeight; }).observe(box);
+})();
 function chatShow(m, quiet) {
   const box = $('#chat');
   if (m.id) { if (chatSeen.has(m.id)) return; chatSeen.add(m.id); }
-  const stick = box.scrollHeight - box.scrollTop - box.clientHeight < 40;   // いちばん下を見ていたら、新しいものに合わせて下げる
+  const stick = chatStick;   // いちばん下を見ていたら、新しいものに合わせて下げる
   const el = document.createElement('div');
   el.className = 'chatmsg' + (m.t === 'sc' ? ' sc' : '') + (m.host && m.t === 'chat' ? ' host' : '') + (m.t === 'sys' ? ' sys' + (m.k === 'in' ? ' in' : '') : '');
   if (m.t === 'sys') { el.textContent = (m.k === 'in' ? '➡️ ' : '⬅️ ') + clip(m.name, 20) + ' が' + (m.k === 'in' ? '入室' : '退室') + 'しました'; }
@@ -2545,7 +2564,7 @@ function chatShow(m, quiet) {
   box.appendChild(el);
   if (m.t === 'sys') { const sy = box.querySelectorAll('.chatmsg.sys'); if (sy.length > 20) sy[0].remove(); }   // 入退室の記録は20件まで（コメントを押し出さない）
   else while (box.querySelectorAll('.chatmsg:not(.sys)').length > CHAT_KEEP) box.querySelector('.chatmsg:not(.sys)').remove();       // 消さずに残す（古いものから CHAT_KEEP 件まで）
-  if (stick || quiet) box.scrollTop = box.scrollHeight;
+  if (stick || quiet) { chatStick = true; box.scrollTop = box.scrollHeight; }
   if (document.body.classList.contains('chathide') && !quiet && m.t !== 'sys') { chatUnread++; $('#chatHideN').textContent = chatUnread > 99 ? '99+' : chatUnread; }
   if (m.t === 'sc' && !quiet) scBig(m);
 }
@@ -2556,7 +2575,7 @@ const CHATHIDE_KEY = 'hct-chathide-v1';
 function chatHideSet(on) {
   document.body.classList.toggle('chathide', on);
   $('#chatHide .t').textContent = on ? 'コメントを表示' : 'コメントを非表示';
-  if (!on) { chatUnread = 0; $('#chatHideN').textContent = ''; const box = $('#chat'); box.scrollTop = box.scrollHeight; }
+  if (!on) { chatUnread = 0; $('#chatHideN').textContent = ''; chatStick = true; const box = $('#chat'); box.scrollTop = box.scrollHeight; }
   try { localStorage.setItem(CHATHIDE_KEY, on ? '1' : ''); } catch (_) {}
 }
 $('#chatHide').addEventListener('click', () => chatHideSet(!document.body.classList.contains('chathide')));
@@ -3962,6 +3981,7 @@ function capApply(m) {                                 // 視聴者：届いた�
   document.body.style.setProperty('--caph', el.offsetHeight + 'px');   // 字幕の高さの分だけ、コメント欄を上げる
   if (L.length) capHide = setTimeout(() => capApply({ on: true }), 90000);   // 消すのは配信者の端末からの知らせ。届かなかったときのため
 }
+if (window.ResizeObserver) new ResizeObserver(() => document.body.style.setProperty('--caph', $('#cap').offsetHeight + 'px')).observe($('#cap'));   // 画面を回して行数が変わったとき
 const capWanted = () => !!WATCH && !TILE && localStorage.getItem(CAPON_KEY) === '1';
 function capBtnUI() {
   document.body.classList.toggle('capoff', !capWanted());
